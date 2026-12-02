@@ -1,6 +1,6 @@
 # Stanza
 
-Stanza is a multi-tenant workforce operations application built as a React/Express modular monolith. It supports attendance and breaks, leave/rosters, employee organisation and roles, hiring, expenses/payroll, equipment, performance goals, grievance cases, a company feed and private Communications workflows. Workspace Composer presents authorized summaries of those modules.
+Stanza is a multi-tenant workforce operations application built as a React/Express modular monolith. It supports attendance and breaks, leave/rosters, employee organisation and roles, hiring, expenses/payroll, equipment, performance goals, grievance cases, a company feed and private Communications workflows. Workspace Composer combines authorized summary widgets with interactive Attendance controls, Weekly Roster and Communications components inside configurable containers. Embedded interactions reuse the existing module APIs and permissions; read-only summaries remain distinct from functional components.
 
 The project is a portfolio application with fictional demo data. Its security boundaries and deployment requirements are explicit; it is not a claim of certification or operational readiness for real employee records.
 

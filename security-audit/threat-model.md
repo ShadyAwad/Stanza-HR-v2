@@ -2,11 +2,11 @@
 
 ## Overview
 
-Stanza is a multi-tenant workforce operations SaaS/PWA. Its React/Vite client talks to an Express API that stores employee, applicant, attendance, geofence, leave, roster, payroll, compensation, loan, grievance, resignation, notification, role, audit, and outbox data in PostgreSQL. Redis and BullMQ support attendance rollups and asynchronous audit work. Resend handles account and recovery email, WebAuthn supports passkeys, MapTiler supplies map data, and local storage currently persists the signed bearer-token user object in the browser.
+Stanza is a multi-tenant workforce operations SaaS/PWA. Its React/Vite client talks to an Express API that stores employee, applicant, attendance, geofence, leave, roster, payroll, compensation, loan, grievance, resignation, notification, role, audit, and outbox data in PostgreSQL. Redis and BullMQ support attendance rollups and asynchronous audit work. Resend handles account and recovery email, WebAuthn supports passkeys, MapTiler supplies map data, and normal browser authentication uses a database-backed HttpOnly session cookie. Browser storage retains presentation preferences and non-authoritative user metadata, not the current session credential.
 
 Primary runtime surfaces are `server.ts`, the Hiring router under `src/server/hiring/`, database helpers and schema under `src/lib/` and `src/db/`, the BullMQ worker under `src/workers/`, the React application under `src/`, and the PWA service worker under `public/`. Scripts and documentation are operational or test surfaces unless they handle production credentials or mutate production-like data.
 
-The most important assets are authentication secrets and bearer tokens; password and passkey credentials; reset/setup tokens; tenant and employee identities; role and permission assignments; payroll, compensation, loan, grievance, resignation, applicant, and HR-only note data; precise attendance and location data; uploaded profile images; audit/outbox integrity; database, Redis, Resend, MapTiler, and WebAuthn configuration; and the ability to perform privileged workflow transitions.
+The most important assets are session credentials and their database hashes; password and passkey credentials; reset/setup tokens; tenant and employee identities; role and permission assignments; payroll, compensation, loan, grievance, resignation, applicant, and HR-only note data; precise attendance and location data; uploaded profile images; audit/outbox integrity; database, Redis, Resend, MapTiler, and WebAuthn configuration; and the ability to perform privileged workflow transitions.
 
 ## Threat Model, Trust Boundaries, and Assumptions
 
@@ -15,13 +15,13 @@ The most important assets are authentication secrets and bearer tokens; password
 - Unauthenticated visitors and abusive bots can reach public authentication, workspace registration, password recovery, passkey-login, map-tile, static/PWA, and public profile-image surfaces.
 - Employees, managers, HR administrators, and tenant-defined role holders are authenticated but have different ownership and permission boundaries.
 - A malicious tenant user may submit arbitrary URL parameters, JSON, multipart data, UUIDs, stage/status values, employee/reviewer IDs, geolocation, and repeated concurrent requests.
-- A stolen browser token grants the bearer’s effective account access until expiry because possession is the authentication proof.
+- A stolen session cookie can grant the account's effective access until expiry or revocation. HttpOnly blocks direct JavaScript reads, but does not prevent injected scripts from issuing authenticated requests.
 - A compromised or malformed BullMQ job may control serialized tenant, employee, date, action, entity, and metadata fields consumed by the worker.
 - Operators control deployment environment, PostgreSQL, Redis, Resend, WebAuthn RP/origin, proxy, TLS, and filesystem settings. Developers control source, migrations, test scripts, and build dependencies.
 
 ### Trust boundaries
 
-1. Browser to Express API: all headers, bearer tokens, JSON, form-data, query strings, URL parameters, and geolocation values are attacker-controlled until authenticated and validated.
+1. Browser to Express API: all headers, cookies, JSON, form-data, query strings, URL parameters, and geolocation values are attacker-controlled until authenticated and validated.
 2. Express to PostgreSQL: tenant identity must come from the verified authentication context, and every tenant-owned operation must preserve tenant predicates and transaction-local `app.current_tenant` for RLS.
 3. Role/permission resolution: frontend visibility is not authoritative. Every privileged API transition requires server-side permission and object-level checks.
 4. Express to Redis/BullMQ and worker to PostgreSQL: job payloads cross an asynchronous trust boundary and must be schema-validated, tenant-scoped, retry-safe, and idempotent.
@@ -33,7 +33,7 @@ The most important assets are authentication secrets and bearer tokens; password
 
 ### Security invariants
 
-- An authenticated identity must be cryptographically verified, unexpired, mapped to an existing employee in the claimed tenant, and never derived from client-supplied tenant/employee headers in production.
+- An authenticated identity must resolve from a valid, unexpired and unrevoked server-side session to an existing employee in its tenant, and never derive from client-supplied tenant/employee headers in production.
 - Tenant-owned rows must be inaccessible across tenants even when an attacker knows valid UUIDs. Tenant predicates, composite foreign keys, and RLS should provide independent layers.
 - Employees cannot gain permissions, alter compensation/payroll, access HR-only notes, review their own restricted requests, acknowledge another reviewer’s handoff, or act on objects outside their authorized scope.
 - Authentication, reset, setup, and passkey challenges must be unpredictable, short-lived where appropriate, single-use, origin/RP-bound, replay-resistant, and non-enumerating.
@@ -41,23 +41,25 @@ The most important assets are authentication secrets and bearer tokens; password
 - SQL syntax, identifiers, sort fields, and geospatial expressions must never be controlled by raw request strings; dynamic fragments require strict allowlists.
 - Sensitive API JSON and profile media must not leak through shared caches, logs, error messages, audit/outbox payloads, or another browser user’s persisted state.
 - Queue retries must not duplicate durable effects, and tenant context must not leak between pooled PostgreSQL connections.
-- Production must fail closed when signing, database, WebAuthn, Redis/TLS, or email configuration required for a security-sensitive feature is absent or unsafe.
+- Production must fail closed when session, database, WebAuthn, Redis/TLS, or email configuration required for a security-sensitive feature is absent or unsafe.
 
 ### Assumptions and scope
 
-PostgreSQL, Redis, Resend, MapTiler, and the deployment host are assumed not already compromised. Database superuser compromise, malicious source maintainers, physical device compromise, and denial of service requiring infrastructure-scale volumetric protection are outside the application’s direct control, though safe configuration and least privilege remain relevant. Demo credentials are intentionally public only when demo mode is explicitly enabled and isolated from real tenants. Developer scripts become security-relevant if operators run them against production credentials.
+PostgreSQL, Redis, Resend, MapTiler, and the deployment host are assumed not already compromised. Database superuser compromise, malicious source maintainers, physical device compromise, and denial of service requiring infrastructure-scale volumetric protection are outside the application’s direct control, though safe configuration and least privilege remain relevant. The published fictional demo login is intentionally public. A public portfolio deployment must contain only synthetic data and explicitly enable STANZA_PUBLIC_PORTFOLIO; the credential itself does not enforce isolation. Developer scripts become security-relevant if operators run them against production credentials.
 
 ## Attack Surface, Mitigations, and Attacker Stories
 
 ### Authentication and sessions
 
-The API issues a signed HMAC bearer token containing employee and tenant IDs with a 12-hour expiry. Middleware verifies the signature, expiry, UUID shape, and current database membership before setting `req.authUser`. Passwords support scrypt and bcrypt seed hashes; comparisons use bcrypt or constant-time byte comparison. Password reset hashes tokens and WebAuthn challenges are database-backed, expiring, and consumed. Authentication endpoints have route-specific rate limiters plus an in-memory failed-login lockout.
+The API generates a random 32-byte session token, stores its hash in `auth_sessions` with a 12-hour expiry, and sends the credential in the `stanza_session` HttpOnly, SameSite=Lax cookie. Secure is required for public origins, with explicit loopback HTTP handling for local verification. Middleware resolves the session hash, expiry, revocation and employee membership before setting `req.authUser`. Logout and session-management APIs revoke server-side sessions. Same-origin mutation checks supplement cookie policy. `App.tsx` removes legacy tokens from `horizon-auth-user` and restores identity through `/api/auth/session`; the legacy storage key is retained for compatibility. Passwords support scrypt and bcrypt seed hashes; comparisons use bcrypt or constant-time byte comparison. Password reset hashes tokens and WebAuthn challenges are database-backed, expiring, and consumed. Authentication endpoints have route-specific rate limiters plus an in-memory failed-login lockout.
 
-Relevant attacker stories include credential stuffing, token theft through XSS or local browser access, replay before token expiry, forged development headers when deployment mode is wrong, account enumeration, reset-email flooding, passkey challenge replay, RP/origin misconfiguration, and multi-instance bypass of in-memory rate limits.
+Relevant attacker stories include credential stuffing, session theft through browser/device compromise, authenticated actions through XSS, replay before expiry or revocation, forged development headers when deployment mode is wrong, account enumeration, reset-email flooding, passkey challenge replay, RP/origin misconfiguration, and multi-instance bypass of in-memory rate limits.
+
+Source anchors: `server.ts` cookie/session and same-origin helpers; `src/server/auth/session-cookie-policy.ts`; `src/App.tsx` session bootstrap and legacy-token removal; `src/server/organisation/scoped-permissions.ts`; `src/server/auth/portfolio-deployment-boundary.ts`; `src/lib/portfolio-deployment.ts`.
 
 ### Authorization and tenant isolation
 
-`demoAuth`, `requirePermission`, route-specific ownership checks, tenant predicates, composite tenant foreign keys, `withTenant()` transactions, and RLS are intended to enforce isolation. HR administrators currently receive an explicit server-side permission bypass. High-impact stories include cross-tenant UUID substitution, missing permission middleware, broad legacy role fallbacks, client-controlled actor/owner fields, direct object access to another employee’s private record, and database calls made outside tenant context where RLS is expected to protect them.
+`demoAuth`, `requirePermission`, route-specific ownership checks, tenant predicates, composite tenant foreign keys, `withTenant()` transactions, and RLS are intended to enforce isolation. Legacy role checks and current scoped permission resolution coexist; scoped checks use active role assignments/delegations, their validity periods and the requested employee or organisational scope. A browser role label alone is not permission authority. Platform semantic authority is operator-provisioned, separate from ordinary tenant role grants. On an explicitly configured portfolio host, a middleware boundary denies self-service registration and semantic administration writes across tenants and roles, including legacy candidate routes; startup rejects incompatible learning/provider/auth settings and migration credentials in web/worker processes. These are implementation boundaries, not a claim that every route has been independently audited. High-impact stories include cross-tenant UUID substitution, missing permission middleware, broad legacy role fallbacks, client-controlled actor/owner fields, direct object access to another employee’s private record, and database calls made outside tenant context where RLS is expected to protect them.
 
 ### Business workflows and concurrency
 
@@ -73,7 +75,7 @@ Avatar uploads are memory-buffered, limited to 5 MB, MIME-filtered, decoded and 
 
 ### PWA and browser state
 
-The service worker caches only static assets and navigation shell responses. `/api/` and `/profile-images/` are network-only with `no-store`; offline mutations return an explicit error and are not queued. Remaining stories include bearer tokens in localStorage, stale app shells after logout, browser profile sharing, cache poisoning of same-origin static paths, and service-worker update races.
+The service worker caches only static assets and navigation shell responses. `/api/` and `/profile-images/` are network-only with `no-store`; offline mutations return an explicit error and are not queued. Legacy localStorage tokens are removed during application bootstrap. Remaining stories include unsafe future credential persistence, stale app shells after logout, browser profile sharing, cache poisoning of same-origin static paths, and service-worker update races.
 
 ### Background jobs and operations
 
@@ -87,14 +89,14 @@ Express disables its banner, uses Helmet, a production CSP, a CORS allowlist, a 
 
 ### Critical
 
-- Unauthenticated or ordinary-user compromise of arbitrary tenants, production authentication signing secrets, database credentials, or unrestricted payroll/role administration.
+- Unauthenticated or ordinary-user compromise of arbitrary tenants, production session or recovery credentials, database credentials, or unrestricted payroll/role administration.
 - SQL injection or remote code execution reachable from an external request with broad database/host impact.
 - A systemic RLS/tenant-context failure that exposes or mutates payroll, credentials, grievances, precise location history, or applicant HR-only notes across tenants.
 
 ### High
 
 - Reliable cross-tenant object access limited to a sensitive feature.
-- Account takeover through reset/passkey replay, forged production auth headers, weak token signing, or a practical stored-XSS path that steals bearer tokens.
+- Account takeover through reset/passkey replay, forged production auth headers, weak session or recovery-token validation, or a practical stored-XSS path that performs authenticated actions or compromises session credentials through another browser boundary.
 - Unauthorized salary/payroll changes, role escalation, final Hiring decisions, or self-approval of consequential HR workflows.
 - Public execution or active-content delivery through profile uploads.
 
@@ -111,5 +113,4 @@ Express disables its banner, uses Helmet, a production CSP, a CORS allowlist, a 
 - Defense-in-depth gaps already blocked by independent authentication, tenant predicates, RLS, and database constraints.
 - Developer/demo-only weaknesses that cannot reach a correctly configured production deployment.
 
-Repository: target_sha256_f06aa450b0387e8a3a35e364ced8642018d7a4466c05ab3b1ca5d7260148771f
-Version: codex-security-snapshot/v1:sha256:4af12dfdc91922e86791b4cad7419ff5deaf19e65892ed36b2547ada2b6cef71
+Scope note: this source-backed architecture description is not a security certification or an exhaustive vulnerability assessment.

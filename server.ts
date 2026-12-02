@@ -1364,7 +1364,7 @@ async function startServer() {
     res.setHeader('Cache-Control', 'private, no-store');
     res.status(status).type('text/plain').send('Profile image unavailable.');
   });
-  // === HORIZON HR API ROUTES ===
+  // === STANZA API ROUTES ===
 
   registerCommunicationsRoutes(app, { standardAuth: demoAuth, mutationGuard: isSameOriginSessionMutation, rateLimiter: organisationMutationRateLimiter });
   registerHiringRoutes(app, { demoAuth, requirePermission });
