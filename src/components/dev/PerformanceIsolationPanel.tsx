@@ -11,6 +11,7 @@ import {
 } from '../../lib/render-diagnostics';
 
 type Props = {
+  mobile?: boolean;
   value: PerformanceIsolation;
   onChange: (value: PerformanceIsolation) => void;
   onTransientChange: (value: PerformanceIsolation) => void;
@@ -112,7 +113,7 @@ function collectSurfaceAudit(): Pick<Metrics, 'surfaces' | 'largestSurfaces'> {
   return { surfaces, largestSurfaces: largestSurfaces.sort((left, right) => right.area - left.area).slice(0, 16) };
 }
 
-export default function PerformanceIsolationPanel({ value, onChange, onTransientChange, activePreset, module, settingsOpen, lanyardMounted }: Props) {
+export default function PerformanceIsolationPanel({ mobile = false, value, onChange, onTransientChange, activePreset, module, settingsOpen, lanyardMounted }: Props) {
   const [open, setOpen] = useState(false);
   const [guidedBenchmarkOpen, setGuidedBenchmarkOpen] = useState(false);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
@@ -196,9 +197,10 @@ export default function PerformanceIsolationPanel({ value, onChange, onTransient
   };
 
   if (guidedBenchmarkOpen) return <GuidedChromeBenchmark initialIsolation={value} onApplyIsolation={onTransientChange} onClose={() => setGuidedBenchmarkOpen(false)} />;
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="fixed bottom-3 right-3 z-[80] rounded-md border border-amber-400/40 bg-black/85 px-3 py-2 text-xs font-bold text-amber-200">Perf</button>;
+  if (mobile && !settingsOpen) return null;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className={(mobile ? "relative m-3 " : "fixed bottom-3 right-3 z-[80] ")+"rounded-md border border-amber-400/40 bg-black/85 px-3 py-2 text-xs font-bold text-amber-200"}>Perf</button>;
 
-  return <section data-performance-isolation role="dialog" aria-label="Performance isolation" className="fixed bottom-3 right-3 z-[80] max-h-[80dvh] w-[min(360px,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-amber-400/40 bg-[#07110d]/95 p-3 text-xs text-emerald-50 shadow-xl">
+  return <section data-performance-isolation data-mobile={mobile||undefined} role="dialog" aria-label="Performance isolation" className={(mobile ? "relative m-3 " : "fixed bottom-3 right-3 z-[80] ")+"max-h-[80dvh] w-[min(360px,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-amber-400/40 bg-[#07110d]/95 p-3 text-xs text-emerald-50 shadow-xl"}>
     <div className="flex items-center justify-between gap-2"><strong>Performance isolation (DEV)</strong><button type="button" onClick={() => setOpen(false)}>Close</button></div>
     <p className="mt-2 text-emerald-100/70">Preset: {activePreset} · Module: {module} · Settings: {settingsOpen ? 'open' : 'closed'} · Tutorials: {value.tutorials ? 'active' : 'off'} · Lanyard: {lanyardMounted ? 'mounted' : 'off'}</p>
     <p className="mt-1 text-amber-200">DEV ONLY. These switches alter presentation CSS only; they do not change saved preferences or business state.</p>

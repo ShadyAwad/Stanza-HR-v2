@@ -1,10 +1,13 @@
+import {BACKGROUND_PRESET_IDS} from './background-presets';
 export const DEFAULT_CUSTOM_ACCENT = '#6366F1';
 
 export const CURSOR_EFFECTS = ['none', 'glow', 'dot-trail', 'lerp-trail', 'portfolio-trail', 'comet', 'ribbon', 'sparks', 'orbit'] as const;
 export const CURSOR_APPEARANCES = ['system', 'dot', 'ring', 'dot-ring', 'crosshair', 'orb', 'minimal-arrow'] as const;
 export type CursorAppearance = (typeof CURSOR_APPEARANCES)[number];
 export type LanyardStyle = { appearanceMode?: 'theme' | 'custom'; cardColor: string | null; accentColor: string | null; strapColor: string | null };
+export type ThemeFoundation = {source:string;accent:string;tokens:{light:Record<string,string>;dark:Record<string,string>}};
 export type CustomThemeConfig = {
+  foundation?: ThemeFoundation;
   lanyardStyle: LanyardStyle;
   accent: string;
   textColor: string | null;
@@ -45,6 +48,7 @@ export function normaliseCustomTheme(value: unknown, legacyAccent?: unknown): Cu
   const bounded = (value: unknown, fallback: number, min: number, max: number) =>
     typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback;
   return {
+    ...(normaliseFoundation(raw.foundation)?{foundation:normaliseFoundation(raw.foundation)!}:{}),
     lanyardStyle: normaliseLanyardStyle(raw.lanyardStyle),
     accent: normaliseCustomAccent(raw.accent) ?? normaliseCustomAccent(legacyAccent) ?? DEFAULT_CUSTOM_ACCENT,
     primaryAction: normaliseCustomAccent(raw.primaryAction), secondaryAction: normaliseCustomAccent(raw.secondaryAction),
@@ -155,6 +159,29 @@ export function deriveCustomTheme(value: string | CustomThemeConfig, mode: 'ligh
     'light-atmosphere': `radial-gradient(circle at top left, ${background}12, transparent 45%), ${page}`,
     'light-topography': `${topography}18`, 'light-glow-top': `${background}24`, 'light-glow-bottom': `${background}14`,
   };
+  if(config.foundation){
+    const inherited=config.foundation.tokens[mode];
+    const overrides=new Set<string>();
+    if(config.accent!==config.foundation.accent)for(const key of Object.keys(tokens))if(/^(accent|focus|border|selected|subtle|nav-active|control-selected)/.test(key))overrides.add(key);
+    if(config.surfaceTint!==null)for(const key of ['surface','surface-elevated','navigation-surface','sidebar-surface','dropdown-bg','editor-toolbar-bg','hover-surface','selected-surface','subtle-accent-surface','border-subtle','border-default','border-strong'])overrides.add(key);
+    if(config.backgroundTint!==null)for(const key of ['page-bg','surface-muted','input-bg','auth-background','dark-atmosphere','light-atmosphere','topography-color','dark-glow-strong','dark-glow-soft','light-topography','light-glow-top','light-glow-bottom'])overrides.add(key);
+    if(config.textColor!==null)for(const key of Object.keys(tokens))if(/^(text|icon|nav-active)/.test(key))overrides.add(key);
+    if(config.hoverHighlight!==null)overrides.add('hover-surface');
+    if(config.primaryAction!==null)for(const key of Object.keys(tokens))if(key.startsWith('primary-action'))overrides.add(key);
+    if(config.secondaryAction!==null)for(const key of Object.keys(tokens))if(key.startsWith('secondary-action'))overrides.add(key);
+    for(const [key,value] of Object.entries(inherited))if(!overrides.has(key))tokens[key]=value;
+    const actualSurfaces=['page-bg','surface','surface-elevated','selected-surface','hover-surface'].map(k=>foundationColor(tokens[k])).filter((v):v is string=>v!==null);
+    if(config.textColor!==null){
+      const safeSurfaces=[...actualSurfaces,mixColor(foundationColor(tokens.surface)!,light?'#000000':'#FFFFFF',.24)];
+      tokens['text-primary']=readableAccent(config.textColor,safeSurfaces,light);
+      tokens['text-secondary']=readableAccent(mixColor(tokens['text-primary'],foundationColor(tokens.surface)!, .18),safeSurfaces,light);
+      tokens['text-muted']=readableAccent(mixColor(tokens['text-primary'],foundationColor(tokens.surface)!, .28),safeSurfaces,light);
+      tokens['icon-muted']=tokens['text-muted'];
+    }
+    if(config.accent!==config.foundation.accent){tokens.accent=readableAccent(config.accent,actualSurfaces,light);tokens['focus-ring']=tokens.accent}
+    if(config.primaryAction!==null){tokens['primary-action']=readableAccent(config.primaryAction,actualSurfaces,light);tokens['primary-action-hover']=mixColor(tokens['primary-action'],light?'#000000':'#FFFFFF',.08)}
+    if(config.secondaryAction!==null)tokens['secondary-action']=readableAccent(config.secondaryAction,actualSurfaces,light);
+  }
   return { base, hoverAdjusted: config.hoverHighlight !== null && hover !== requestedHover, textAdjusted: primary !== requestedText, adjusted: (config.hoverHighlight !== null && hover !== requestedHover) || primary !== requestedText || accent !== base || (config.primaryAction !== null && action !== config.primaryAction)
     || (config.secondaryAction !== null && secondaryAction !== config.secondaryAction), tokens };
 }
@@ -207,4 +234,23 @@ export function resolveLanyardColors(style: LanyardStyle) {
   const text = contrastRatio(card, '#FFFFFF') >= contrastRatio(card, '#000000') ? '#FFFFFF' : '#000000';
   const accent = readableAccent(style.accentColor ?? '#18C98B', [card], text === '#000000');
   return { card, text, accent };
+}
+
+const FOUNDATION_TOKENS=["primary-action", "primary-action-hover", "primary-action-foreground", "secondary-action", "secondary-action-soft", "accent", "accent-hover", "accent-active", "accent-soft", "accent-muted", "accent-border", "accent-foreground", "accent-contrast", "focus-ring", "focus-ring-soft", "page-bg", "surface", "surface-elevated", "surface-muted", "navigation-surface", "sidebar-surface", "hover-surface", "selected-surface", "subtle-accent-surface", "border-subtle", "border-default", "border-strong", "border-accent", "text-disabled", "text-primary", "text-secondary", "text-muted", "icon-muted", "nav-active-foreground", "control-selected-foreground", "input-bg", "dropdown-bg", "editor-toolbar-bg", "auth-background", "auth-text", "auth-ring-rgb", "auth-pulse-rgb", "dark-atmosphere", "topography-color", "dark-glow-strong", "dark-glow-soft", "light-atmosphere", "light-topography", "light-glow-top", "light-glow-bottom"];
+
+const foundationColor=(v:unknown)=>typeof v==='string'&&/^#[a-f0-9]{3}$/i.test(v)?'#'+v.slice(1).split('').map(c=>c+c).join(''):normaliseCustomAccent(v);
+
+function normaliseFoundation(value:unknown):ThemeFoundation|undefined {
+ if(!value||typeof value!=='object')return;
+ const f=value as ThemeFoundation;
+ if(!(BACKGROUND_PRESET_IDS as readonly string[]).includes(f.source)||!normaliseCustomAccent(f.accent)||!f.tokens)return;
+ const tokens:{light:Record<string,string>;dark:Record<string,string>}={light:{},dark:{}};
+ for(const mode of ['light','dark'] as const){
+  if(!f.tokens[mode]||typeof f.tokens[mode]!=='object')return;
+  for(const key of FOUNDATION_TOKENS){const v=f.tokens[mode][key];
+   if(typeof v==='string'&&v.length<1000&&/^[#a-zA-Z0-9(),.%+\-\s/]*$/.test(v)&&!/(url|image|expression|paint|attr|var)\s*\(/i.test(v))tokens[mode][key]=v;
+  }
+  if(!foundationColor(tokens[mode].surface)||!foundationColor(tokens[mode]['page-bg'])||!foundationColor(tokens[mode].accent))return;
+ }
+ return {source:f.source,accent:normaliseCustomAccent(f.accent)!,tokens};
 }

@@ -66,7 +66,7 @@
 
 /* Keep content visible throughout the one-shot switch transition. */
 .composer-panel{animation:composer-panel-enter 160ms ease-out both}
-@keyframes composer-panel-enter{from{opacity:.94;transform:translateY(2px)}to{opacity:1;transform:none}}
+@keyframes composer-panel-enter{from{opacity:.94}to{opacity:1}}
 .composer-tabs [role=tab][aria-selected=true]:hover{background:var(--stanza-surface-selected);border-color:var(--stanza-border-accent)}
 .composer-tabs [role=tab]:active{background:var(--stanza-surface-hover);transform:scale(.98)}
 .composer-tabs [role=tab][aria-selected=true]:active{background:var(--stanza-surface-selected)}
@@ -81,7 +81,7 @@
 .composer-toolbar button{display:inline-flex;align-items:center;gap:7px}
 .composer-toolbar>.stanza-surface-selector{margin-inline-start:auto}
 .composer-edit-state{font-size:var(--text-sm);font-weight:650;color:var(--stanza-accent);margin-inline-end:8px}
-.composer-grid[data-editing]{background-image:radial-gradient(circle,var(--stanza-border-default) 1px,transparent 1px);background-size:calc((100% + 12px)/12) 64px;border-radius:14px}
+.composer-grid[data-editing]{border-radius:14px}
 .composer-grid[data-editing]>.composer-widget{outline:1px solid color-mix(in srgb,var(--stanza-accent) 25%,transparent);outline-offset:2px}
 .composer-widget header,.composer-widget footer,.composer-widget-menu{flex-shrink:0}
 .composer-card-title{display:flex;align-items:center;gap:9px}
@@ -156,7 +156,6 @@
   padding:clamp(12px,2vw,30px);
   background:
     radial-gradient(ellipse at 85% 18%,color-mix(in srgb,var(--stanza-accent) 28%,transparent),transparent 55%),
-    radial-gradient(circle,color-mix(in srgb,var(--stanza-text-primary) 13%,transparent) 1px,transparent 1.2px) 0 0/18px 18px,
     var(--stanza-page-bg);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--stanza-text-primary) 8%,transparent);
 }
@@ -213,3 +212,84 @@
 .composer .desk-sketch svg {box-shadow:inset 0 0 0 1px #3332,0 3px 8px #0002}
 .composer-widget[data-widget-kind=chart]>header {background:linear-gradient(90deg,color-mix(in srgb,#608cce 22%,var(--stanza-surface-panel)),transparent)}
 .composer-gallery-card:focus-within {outline:2px solid var(--stanza-focus-ring);outline-offset:2px}
+
+.container-contents{min-width:0;container-type:inline-size}
+.container-grid{margin-top:12px}
+.composer-widget[data-widget-kind=container]>.composer-widget-body{padding:12px}
+.composer-widget[data-widget-kind=container]{border-color:var(--widget-accent,var(--stanza-border-default))}
+.container-grid .composer-widget{box-shadow:0 2px 7px #0002}
+.embedded-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:8px}
+.embedded-toolbar button,.embedded-communications button{padding:7px 10px;border:1px solid var(--stanza-border-default);border-radius:8px;min-height:40px}
+.embedded-week{display:grid;gap:8px;margin:12px 0}
+.embedded-week>li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;border-bottom:1px solid var(--stanza-border-default);padding:8px 0}
+.embedded-week summary{cursor:pointer}
+.embedded-message{white-space:pre-wrap;overflow-wrap:anywhere}
+.embedded-communications form{display:grid;gap:10px;margin-block:12px}
+.embedded-communications label{display:grid;gap:6px}
+.embedded-communications :is(input,textarea){width:100%;min-width:0;padding:8px;border:1px solid var(--stanza-border-default);border-radius:6px}
+.embedded-attendance .attendance-terminal{width:130px;height:130px;margin:12px auto}
+.desk-chart-empty{padding:18px;border:1px dashed var(--stanza-border-default);border-radius:12px;margin-block:12px}
+.desk-chart-empty p{margin-top:8px}
+@container(max-width:620px){.container-grid{display:flex;flex-direction:column;min-height:0!important}.container-grid>.composer-widget{height:auto;min-height:280px}.container-grid>.composer-widget[data-collapsed]{min-height:0}.container-grid .composer-resize{display:none}}
+
+.desk-chart:has(.desk-ring){display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px 12px}
+.desk-chart:has(.desk-ring)>.desk-chart-tools,.desk-chart:has(.desk-ring)>p{grid-column:1/-1}
+.desk-chart:has(.desk-ring)>.desk-ring{margin:0;width:56px;height:56px}
+.desk-chart:has(.desk-ring)>ul{min-width:0;margin:0}
+
+.desk-chart-empty{padding:10px 12px;margin-block:8px;line-height:1.4}
+.desk-chart-empty p{margin-top:4px}
+.embedded-attendance[data-compact] .attendance-terminal{width:100px;height:100px}
+
+.embedded-roster{container-type:inline-size}
+.roster-day-picker{display:none!important}
+.embedded-roster .embedded-toolbar button{min-width:40px}
+@container(max-width:500px){
+ .embedded-roster .roster-day-picker{display:flex!important;gap:8px;margin-block:8px}
+ .embedded-week>li:not([data-selected]){display:none}
+}
+
+.composer:not([data-editing]) .desk-chart:has(.desk-ring){grid-template-columns:90px minmax(0,1fr)}
+.composer:not([data-editing]) .desk-chart:has(.desk-ring)>.desk-ring{width:80px;height:80px}
+
+.embedded-roster .embedded-toolbar{margin-block:4px}
+@container(max-width:500px){
+ .embedded-week{margin-block:6px}
+ .embedded-week>li{padding-block:4px}
+ .embedded-week>li>strong{display:none}
+}
+
+.composer-dialog{flex-direction:column;overflow:hidden}.composer-dialog[open]{display:flex}
+.composer-dialog>header{flex:none}
+.composer-dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px}
+.composer-dialog-footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px;flex:none;padding-top:14px;border-top:1px solid var(--stanza-border-default);margin-top:12px}
+.composer-dialog-footer button{min-height:44px;padding:8px 14px;border-radius:8px}
+.composer-settings-form{display:grid;gap:14px;min-width:0}.composer-settings-form>*{min-width:0}
+.composer-settings-form label{justify-content:space-between}
+.composer-settings-form :is(input,select){max-width:100%;min-width:0}
+
+.composer-canvas-dots{
+ position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+ background-image:radial-gradient(circle,color-mix(in srgb,var(--stanza-text-primary) 13%,transparent) 1px,transparent 1.2px);
+ background-size:18px 18px;background-repeat:repeat;background-position:0 0;
+ will-change:transform;contain:strict;
+}
+
+.composer-panel{position:relative}
+
+@media(max-width:480px){
+ .composer-settings-form label{flex-direction:column;align-items:stretch}
+ .composer-settings-form input:not([type=checkbox]),.composer-settings-form select{width:100%;min-width:0}
+ .composer-settings-form label:has(input[type=checkbox]){flex-direction:row;align-items:center;justify-content:flex-start}
+}
+
+.composer-recycle-count{font-weight:700;margin-block:16px 8px}
+.composer-recycle-list{display:grid;gap:12px;list-style:none;padding:0;margin:0}
+.composer-recycle-list>li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid var(--stanza-border-default);border-radius:12px}
+.composer-recycle-list strong{min-width:0;overflow-wrap:anywhere;flex:1 1 150px}
+.composer-recycle-actions{display:flex;flex-wrap:wrap;gap:8px}
+.composer-recycle-empty{padding:24px 12px;text-align:center;border:1px dashed var(--stanza-border-default);border-radius:12px}
+.composer-recycle-empty h3{font-weight:700;margin-bottom:8px}
+.composer-recycle-warning{line-height:1.6;overflow-wrap:anywhere}
+.composer-dialog button.stanza-destructive-action{background:color-mix(in srgb,#dc2626 12%,var(--stanza-surface-elevated));border-color:color-mix(in srgb,#dc2626 55%,var(--stanza-border-default));color:var(--stanza-text-primary)}
+.composer-dialog button.stanza-destructive-action:not(:disabled):hover{background:color-mix(in srgb,#dc2626 20%,var(--stanza-surface-elevated));border-color:#dc2626}

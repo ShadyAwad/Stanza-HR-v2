@@ -1,3 +1,6 @@
+import {interpretReport,isReportRequest,type ReportPreviewResponse} from '../../lib/report-interpretation';
+import {discoverReports} from './report-service';
+import {definitions} from './report-definitions';
 import {registerReportRoutes} from './report-routes';
 import {canUseReadIntent} from './scoped-read-execution';
 import {READ_KEYS} from '../../lib/router-read-intents';
@@ -136,6 +139,12 @@ export function registerIntelligentRouterRoutes(app: express.Express, d: Depende
     const timeZone=typeof req.body.timeZone==='string'&&req.body.timeZone.length<=64?req.body.timeZone:'UTC';
     try{new Intl.DateTimeFormat('en',{timeZone});}catch{throw Error('INVALID_QUERY');}
     const u = actor(req);
+    if(isReportRequest(req.body.query)){
+      const now=new Date();
+      const reports=(await discoverReports(u)).map(r=>({...r,metrics:definitions[r.id].metrics,warnings:definitions[r.id].warnings}));
+      const preview:ReportPreviewResponse={reportPreview:interpretReport(req.body.query,timeZone,now),reportContext:{now:now.toISOString(),reports}};
+      return {result:{outcome:'ambiguous',method:'exact',fallbackUsed:false},...preview};
+    }
     const httpStart=performance.now();
     const result = await resolveQuery(req.body.query,{actor:u,prepareEntityQueries:(query,keys)=>withTenant(u.tenantId,c=>prepareWorkforceSemanticQueries(c,u,query,keys)),allowed:i => allowed(u,i),available:()=>available(u),search:new PgSemanticSearch(u.tenantId,config.topK),embedding,authorization:req.body.allowReasoning === true ? authorization : {resolve:async () => ({state:'disabled'})},cache,minimumScore:config.minimumScore,minimumMargin:config.minimumMargin});
     if(result.outcome==='matched'&&getIntent(result.intentKey)?.entities){

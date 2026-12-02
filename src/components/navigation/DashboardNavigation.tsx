@@ -1,3 +1,4 @@
+import { arbitrateLocalCommands } from '../command-palette/command-search';
 import {illuminateFingerprint} from './rail-motion';
 import {ControlTooltip} from '../ui/ControlTooltip';
 import {BrandWordmark} from '../BrandWordmark';
@@ -24,6 +25,7 @@ export type { DashboardNavigationItem } from '../../navigation/navigation-contra
 
 type Props = {
   items: DashboardNavigationItem[];
+  searchCommands: readonly StanzaCommand[];
   moduleUsage?: ModuleUsage;
   onModuleNavigate?: (navigationId: string) => void;
   isMobileLayout?: boolean;
@@ -54,7 +56,7 @@ function itemButton(item: DashboardNavigationItem, className: string, onSelect: 
   return <button key={item.id} type="button" onClick={onSelect} aria-current={item.active ? 'page' : undefined} data-selected={item.active} aria-label={item.badge ? `${item.label}: ${item.badge} action items` : item.label} title={item.label} className={cn('stanza-interactive-control stanza-navigation-item', className, item.active ? 'font-extrabold tracking-normal' : 'text-slate-700 dark:text-emerald-100/75')}><span className="relative shrink-0">{item.icon}{item.badge ? <AttentionBadge count={item.badge} ariaLabel={`${item.label}: ${item.badge} action items`} className="absolute -end-2 -top-2" /> : null}</span><span className="min-w-0 flex-1 truncate">{item.label}</span></button>;
 }
 
-export function DashboardNavigation({ items, moduleUsage = {}, onModuleNavigate, isMobileLayout = false, desktopMode = 'launcher', motionTarget, onDesktopModeChange, railOrder = [], onRailOrderChange, mobileShortcuts, onShortcutsChange, onOpenMobileShortcutEditor, mobileShortcutEditorTriggerRef, onOpenCommandPalette, quickActions = [], onExecuteQuickAction, onOpenControlCenter, onLogout, userName, userEmail, lanyardSlot, showUsageSections = true, showMobileNavigation = true }: Props) {
+export function DashboardNavigation({ items, searchCommands, moduleUsage = {}, onModuleNavigate, isMobileLayout = false, desktopMode = 'launcher', motionTarget, onDesktopModeChange, railOrder = [], onRailOrderChange, mobileShortcuts, onShortcutsChange, onOpenMobileShortcutEditor, mobileShortcutEditorTriggerRef, onOpenCommandPalette, quickActions = [], onExecuteQuickAction, onOpenControlCenter, onLogout, userName, userEmail, lanyardSlot, showUsageSections = true, showMobileNavigation = true }: Props) {
   const { isRtl, lang, t } = useLanguage();
   const text = (english: string, arabic: string) => lang === 'ar' ? arabic : english;
   const [open, setOpenState] = useState(false);
@@ -133,8 +135,13 @@ export function DashboardNavigation({ items, moduleUsage = {}, onModuleNavigate,
   const mobileVisibleItems = useMemo(() => {
     const query = mobileSearch.trim().toLocaleLowerCase();
     if (!query) return items;
-    return items.filter((item) => `${item.label} ${item.group}`.toLocaleLowerCase().includes(query));
-  }, [items, mobileSearch]);
+    const modules = searchCommands.filter(command => command.type === 'navigation');
+    const byId = new Map(items.map(item => [item.id, item]));
+    return arbitrateLocalCommands(modules, query).commands.flatMap(command => {
+      const item = byId.get(command.sourceNavigationId ?? '');
+      return item ? [item] : [];
+    });
+  }, [items, mobileSearch, searchCommands]);
   const mobileVisibleGroups = useMemo(() => groups.map((group) => ({
     group,
     hasItems: mobileVisibleItems.some((item) => item.group === group),
@@ -228,7 +235,7 @@ export function DashboardNavigation({ items, moduleUsage = {}, onModuleNavigate,
     return () => resize.disconnect();
   }, [items, shortcutItems, orderedRailItems, isRtl, isMobileLayout, desktopMode, mobilePresent]);
   return <>
-    {(isMobileLayout ? (showMobileNavigation || mobilePresent) : desktopMode === 'rail') && <aside ref={shell} data-tray-contracted={isMobileLayout && open} inert={isMobileLayout && !showMobileNavigation} className={cn(
+    {(isMobileLayout ? (showMobileNavigation || mobilePresent) : desktopMode === 'rail') && <aside ref={shell} data-tray-contracted={false} inert={isMobileLayout && !showMobileNavigation} className={cn(
       'stanza-navigation-shell fixed bottom-[calc(.75rem+env(safe-area-inset-bottom))] z-40 flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-1 rounded-2xl border border-emerald-500/15 p-2 shadow-xl backdrop-blur-[6px]',
       !isMobileLayout && desktopMode === 'rail'
         ? 'stanza-desktop-rail inset-x-3 md:static md:inset-auto md:z-20 md:mx-1 md:my-3 md:w-[3.75rem] md:flex-col md:self-start md:px-[calc(.5rem-1px)]'
@@ -237,8 +244,8 @@ export function DashboardNavigation({ items, moduleUsage = {}, onModuleNavigate,
       {isMobileLayout ? launcherAnchor : <div aria-hidden="true" className="hidden h-11 w-11 shrink-0 md:block" />}
       {desktopMode === 'rail' && <nav ref={railScrollRef} aria-label={text('Quick navigation', 'التنقل السريع')} className="stanza-rail-scroll hidden w-full min-h-0 flex-1 flex-col items-center gap-1 md:flex">{orderedRailItems.map((item) => <button key={item.id} type="button" draggable={Boolean(onRailOrderChange)} onDragStart={(event) => { setDraggedRailId(item.id); event.dataTransfer.effectAllowed = 'move'; }} onDragOver={(event) => { if (draggedRailId) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); if (draggedRailId) reorderRail(draggedRailId, item.id); suppressRailClickRef.current = true; setDraggedRailId(null); }} onDragEnd={() => { if (draggedRailId) suppressRailClickRef.current = true; setDraggedRailId(null); }} onClick={() => { if (suppressRailClickRef.current) { suppressRailClickRef.current = false; return; } choose(item); }} aria-current={item.active ? 'page' : undefined} data-selected={item.active} aria-label={item.badge ? `${item.label}: ${item.badge} action items` : item.label} title={item.label} className={cn('stanza-interactive-control stanza-navigation-item flex h-10 w-10 items-center justify-center rounded-lg border transition duration-150 motion-reduce:transition-none', draggedRailId === item.id && 'scale-95 opacity-45', !item.active && 'border-transparent text-slate-500 dark:text-emerald-100/65')}><span className="relative pointer-events-none">{item.icon}{item.badge ? <AttentionBadge count={item.badge} ariaLabel={`${item.label}: ${item.badge} action items`} className="absolute -end-2 -top-2" /> : null}</span></button>)}</nav>}
       {desktopMode === 'rail' && <ControlTooltip className="stanza-tooltip-desktop" label={text('Settings','الإعدادات')}><button type="button" onClick={onOpenControlCenter} aria-label={text('Settings', 'الإعدادات')} className="stanza-interactive-control stanza-icon-action hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 dark:text-emerald-100/65 md:flex"><Settings className="h-5 w-5" /></button></ControlTooltip>}
-      <div className="stanza-mobile-shortcuts flex max-w-[calc(100vw-7.5rem)] items-center gap-1 overflow-x-auto overscroll-x-contain md:hidden">{shortcutItems.map((item) => <button key={item.id} tabIndex={isMobileLayout && open ? -1 : undefined} data-mobile-shortcut-id={item.id} type="button" {...shortcutDrag.bind(item.id)} onClick={() => { if (shortcutDrag.consumeSuppressedClick()) return; choose(item); }} aria-current={item.active ? 'page' : undefined} data-selected={item.active} aria-label={item.badge ? `${item.label}: ${item.badge} action items` : item.label} title={item.label} className={cn('stanza-interactive-control stanza-navigation-item flex h-10 w-10 shrink-0 touch-pan-x items-center justify-center rounded-lg border transition duration-150 motion-reduce:transition-none', shortcutDrag.draggedId === item.id && 'scale-95 opacity-50 ring-2 ring-emerald-400', shortcutDrag.targetId === item.id && shortcutDrag.draggedId !== item.id && 'bg-emerald-500/15 ring-2 ring-emerald-400/70', !item.active && 'border-transparent text-slate-500 dark:text-emerald-100/65')}><span className="relative pointer-events-none">{item.icon}{item.badge ? <AttentionBadge count={item.badge} ariaLabel={`${item.label}: ${item.badge} action items`} className="absolute -end-2 -top-2" /> : null}</span></button>)}</div>
-      <button ref={mobileShortcutEditorTriggerRef} tabIndex={isMobileLayout && open ? -1 : undefined} type="button" onClick={onOpenMobileShortcutEditor} aria-label={text('Customise shortcuts', '\u062a\u062e\u0635\u064a\u0635 \u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a')} title={text('Customise shortcuts', '\u062a\u062e\u0635\u064a\u0635 \u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-emerald-500/10 dark:text-emerald-100/65 md:hidden"><Plus className="h-5 w-5" /></button>
+      <div className="stanza-mobile-shortcuts flex max-w-[calc(100vw-7.5rem)] items-center gap-1 overflow-x-auto overscroll-x-contain md:hidden">{shortcutItems.map((item) => <button key={item.id} tabIndex={undefined} data-mobile-shortcut-id={item.id} type="button" {...shortcutDrag.bind(item.id)} onClick={() => { if (shortcutDrag.consumeSuppressedClick()) return; choose(item); }} aria-current={item.active ? 'page' : undefined} data-selected={item.active} aria-label={item.badge ? `${item.label}: ${item.badge} action items` : item.label} title={item.label} className={cn('stanza-interactive-control stanza-navigation-item flex h-10 w-10 shrink-0 touch-pan-x items-center justify-center rounded-lg border transition duration-150 motion-reduce:transition-none', shortcutDrag.draggedId === item.id && 'scale-95 opacity-50 ring-2 ring-emerald-400', shortcutDrag.targetId === item.id && shortcutDrag.draggedId !== item.id && 'bg-emerald-500/15 ring-2 ring-emerald-400/70', !item.active && 'border-transparent text-slate-500 dark:text-emerald-100/65')}><span className="relative pointer-events-none">{item.icon}{item.badge ? <AttentionBadge count={item.badge} ariaLabel={`${item.label}: ${item.badge} action items`} className="absolute -end-2 -top-2" /> : null}</span></button>)}</div>
+      <button ref={mobileShortcutEditorTriggerRef} tabIndex={undefined} type="button" onClick={onOpenMobileShortcutEditor} aria-label={text('Customise shortcuts', '\u062a\u062e\u0635\u064a\u0635 \u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a')} title={text('Customise shortcuts', '\u062a\u062e\u0635\u064a\u0635 \u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a')} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-emerald-500/10 dark:text-emerald-100/65 md:hidden"><Plus className="h-5 w-5" /></button>
     </aside>}
     {launcherAssembly
       ? createPortal(launcherAssembly, document.body)

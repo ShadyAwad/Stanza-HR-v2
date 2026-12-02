@@ -47,7 +47,7 @@ try {
  assert(await p.locator('.composer-gallery-card').count()>10);assert.equal(await p.locator('.composer-gallery-card svg').count(),2*await p.locator('.composer-gallery-card').count());
  shots.push(path.join(os.tmpdir(),'stanza-composer-v2-gallery.png'));await p.screenshot({path:shots.at(-1)});
  await p.getByRole('button',{name:'Add Attendance Status',exact:true}).focus();await p.keyboard.press('Enter');await p.waitForFunction(()=>document.activeElement?.matches('.composer-drag'));
- await c.getByRole('button',{name:'Add widgets',exact:true}).click();await p.getByRole('button',{name:'Add Upcoming Meetings',exact:true}).click();
+ await c.getByRole('button',{name:'Add components',exact:true}).click();await p.getByRole('button',{name:'Add Upcoming Meetings',exact:true}).click();
  assert.equal((await saved()).workspaces[0].widgets.length,2);
  // Count only end-of-gesture authoritative preference writes, never individual pixels.
  await p.evaluate((key:string)=>{const original=Storage.prototype.setItem;(window as any).__composerWrites=0;Storage.prototype.setItem=function(k,v){if(k===key)(window as any).__composerWrites++;return original.call(this,k,v);};},key);
@@ -71,7 +71,7 @@ try {
   assert.equal((await saved()).workspaces[0].widgets.length,count);
  }
  await card().locator('.composer-widget-menu summary').click();await card().getByRole('button',{name:'Configure',exact:true}).focus();await p.keyboard.press('Enter');
- await p.getByLabel('Widget size',{exact:true}).selectOption('0');await p.getByLabel('Compact status',{exact:true}).check();await p.keyboard.press('Escape');
+ await p.getByLabel('Size',{exact:true}).selectOption('0');await p.getByLabel('Compact status',{exact:true}).check();await p.getByRole('button',{name:'Save changes',exact:true}).click();
  assert.equal((await saved()).workspaces[0].widgets.find((w:any)=>w.widgetId==='attendance').width,4);
  assert.equal((await saved()).workspaces[0].widgets.find((w:any)=>w.widgetId==='attendance').config.compact,true);
  // Keyboard equivalents are real native selects; cancellation does not persist.
@@ -89,7 +89,7 @@ try {
  for(const ar of [false,true])for(const width of [390,820,1440,1920]){
   await p.evaluate((ar:boolean)=>localStorage.setItem('__composer_test_language',ar?'ar':'en'),ar);await p.reload();await f.navigate(p,ar?'منشئ مساحات العمل':'Workspace Composer');await c.getByRole('button',{name:ar?'تخصيص المساحة':'Customize',exact:true}).click();await p.setViewportSize({width,height:1000});
   await p.evaluate(({ar,width})=>{localStorage.setItem('horizon-language',ar?'ar':'en');dispatchEvent(new StorageEvent('storage',{key:'horizon-language',newValue:ar?'ar':'en'}));const s=JSON.parse(localStorage.getItem('stanza.preferences.v1')!);s.fontScale=width===390?1.2:1;s.interfaceScale=width===390?1.2:1;const value=JSON.stringify(s);localStorage.setItem('stanza.preferences.v1',value);dispatchEvent(new StorageEvent('storage',{key:'stanza.preferences.v1',newValue:value}));},{ar,width});
-  await c.getByRole('button',{name:ar?'إضافة لوحات':'Add widgets',exact:true}).click();
+  await c.getByRole('button',{name:ar?'إضافة مكونات':'Add components',exact:true}).click();
   for(const [theme,style,light] of [['emerald','plain',false],['amethyst','topographic',false],['warm_sand','plain',false],['emerald','topographic',true]] as const){
    await p.evaluate(({theme,style,light})=>{localStorage.setItem('horizon-theme',light?'light':'dark');dispatchEvent(new StorageEvent('storage',{key:'horizon-theme',newValue:light?'light':'dark'}));const s=JSON.parse(localStorage.getItem('stanza.preferences.v1')!);s.backgroundPreset=theme;s.backgroundStyle=style;const value=JSON.stringify(s);localStorage.setItem('stanza.preferences.v1',value);dispatchEvent(new StorageEvent('storage',{key:'stanza.preferences.v1',newValue:value}));},{theme,style,light});
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert(await p.locator('.composer-dialog').evaluate((e:HTMLElement)=>e.scrollWidth<=e.clientWidth+1));matrix++;
@@ -101,9 +101,9 @@ try {
  // Persist a protected shell, revoke permission, reload, and verify both server denial and no widget mount/fetch.
  await p.evaluate(()=>localStorage.setItem('__composer_test_language','en'));await p.reload();await open();await customize();await p.setViewportSize({width:1440,height:1000});
  // Exercise the personal desktop using the same authorized gallery and saved layout.
- await c.getByRole('button',{name:'New workspace',exact:true}).click();
+ await c.getByRole('button',{name:'New workspace',exact:true}).click();await p.getByRole('dialog',{name:'New workspace',exact:true}).getByLabel('Name',{exact:true}).fill('Desktop demo');await p.getByRole('button',{name:'Create workspace',exact:true}).click();
  const addDesk=async(label:string,module?:string)=>{
-   await c.getByRole('button',{name:'Add widgets',exact:true}).first().click();
+   await c.getByRole('button',{name:'Add components',exact:true}).first().click();
    if(module)await p.getByRole('dialog').getByLabel('Module',{exact:true}).selectOption(module);
    await p.getByRole('button',{name:'Add '+label,exact:true}).click();
  };
@@ -139,12 +139,12 @@ try {
    }finally{await live.close();}
  }
  await c.getByRole('button',{name:'Desk note',exact:true}).click();
- assert.equal(await p.getByLabel('Search widgets').inputValue(),'Desk note');await p.keyboard.press('Escape');
+ assert.equal(await p.getByLabel('Search components').inputValue(),'Desk note');await p.keyboard.press('Escape');
  const minimize=c.getByRole('button',{name:/^Minimize .*note/i}).first();await minimize.click();
  await c.locator('.composer-panel').screenshot({path:path.join(os.tmpdir(),'stanza-desktop-minimized.png')});
  await c.getByRole('button',{name:/^Restore .*note/i}).first().click();
  await p.setViewportSize({width:1440,height:1000});await customize();
- await c.getByRole('button',{name:'Add widgets',exact:true}).click();await p.getByRole('button',{name:'Add Hiring Pipeline Summary',exact:true}).click();
+ await c.getByRole('button',{name:'Add components',exact:true}).click();await p.getByRole('button',{name:'Add Hiring Pipeline Summary',exact:true}).click();
  await f.db.query('DELETE FROM tenant_role_permissions WHERE tenant_id=$1 AND role_id=$2 AND permission_key=$3',[f.primary,actor.roleId,'hiring.view']);
  await p.reload();await open();await c.locator('[data-widget-kind=hiring]').getByText('This widget is unavailable with your current permissions.',{exact:true}).waitFor();assert.equal(await c.locator('.desk-shortcut').filter({hasText:'Hiring'}).count(),0);assert.equal((await f.api(actor,'/api/hiring/applicants')).status,403);
  const pwa=await f.browser.newContext({serviceWorkers:'allow'});await pwa.addCookies(await actor.context.cookies());const pp=await pwa.newPage();await pp.goto(f.base);await pp.waitForFunction(()=>Boolean(navigator.serviceWorker.controller),undefined,{timeout:15000});await pp.waitForTimeout(1000);await pp.reload();assert(await pp.evaluate(()=>Boolean(navigator.serviceWorker.controller)));const cached=await pp.evaluate(async()=>{const urls:string[]=[];for(const k of await caches.keys())for(const r of await (await caches.open(k)).keys())urls.push(r.url);return urls;});assert(!cached.some((u:string)=>new URL(u).pathname.startsWith('/api/')));await pwa.close();

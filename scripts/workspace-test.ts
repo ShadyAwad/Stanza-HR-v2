@@ -11,7 +11,7 @@ assert.equal(new Set(WIDGETS.map(w=>w.id)).size,WIDGETS.length);
 assert(canUseWidget(user,WIDGETS.find(w=>w.id==='attendance')!));assert(!canUseWidget(user,WIDGETS.find(w=>w.id==='hiring')!));
 assert(!canUseWidget({...user,permissions:[]},WIDGETS.find(w=>w.id==='attendance')!),'revoking claims removes saved widget access');
 assert(!canUseWidget(user,WIDGETS.find(w=>w.id==='grievances')!));
-for(const w of WIDGETS){assert(['note','sketch','shortcut'].includes(w.id)?widgetPath(w.id)==='':widgetPath(w.id).startsWith('/api/'));assert(w.minWidth<=w.defaultWidth);assert(w.minHeight<=w.defaultHeight);}
+for(const w of WIDGETS){assert(['note','sketch','shortcut','container','roster'].includes(w.id)?widgetPath(w.id)==='':widgetPath(w.id).startsWith('/api/'));assert(w.minWidth<=w.defaultWidth);assert(w.minHeight<=w.defaultHeight);}
 for(const w of WIDGETS){
  assert(widgetDescription(w,true)&&widgetDescription(w,false));
  for(const size of widgetSizes(w)){
@@ -65,7 +65,7 @@ let firstFit=reduceComposer(defaultPreferences(),{type:'add',id:'my-workspace',w
 firstFit=reduceComposer(firstFit,{type:'add',id:'my-workspace',widget:b});
 assert.equal(firstFit.workspaces[0].widgets[1].x,6);assert.equal(firstFit.workspaces[0].widgets[1].y,0);
 assert(composer.indexOf('const allowed=visible.filter')<composer.indexOf('const results=useWidgetData'));
-assert(composer.includes('authorized&&!personal&&<Component')&&composer.includes('authorized&&personal&&<DeskItem'),'restricted content never mounts');
+assert(composer.includes("authorized&&!personal&&!['container','attendance','roster','communications'].includes(widget.widgetId)&&<Component")&&composer.includes('authorized&&personal&&<DeskItem'),'restricted content never mounts');
 console.log('PASS oversized input, duplicate layout IDs, missing/deleted active layout, first-fit placement and pre-fetch/render authorization boundary');
 
 let enhanced=reduceComposer(defaultPreferences(),{type:'add',id:'my-workspace',widget:a});enhanced=reduceComposer(enhanced,{type:'update',id:'my-workspace',instanceId:'a',patch:{collapsed:true,accent:'purple'}});const replay=readPreferences(JSON.stringify(enhanced)).workspaces[0].widgets[0];assert.equal(replay.collapsed,true);assert.equal(replay.accent,'purple');assert.equal(replay.height,a.height,'minimizing preserves expanded dimensions');const restored=reduceComposer(enhanced,{type:'update',id:'my-workspace',instanceId:'a',patch:{collapsed:false}});assert.equal(restored.workspaces[0].widgets[0].height,a.height);assert.equal(normalizePreferences({...enhanced,workspaces:[{...enhanced.workspaces[0],widgets:[{...replay,accent:'untrusted',collapsed:'true'}]}]}).workspaces[0].widgets[0].accent,'default');assert(frame.includes('hidden={!!widget.collapsed}'),'minimize hides rather than destroys widget children');console.log('PASS collapse/restore/color migration and persistence, retained content, finite coalesced drag preview and stable layout.');
@@ -124,3 +124,52 @@ assert.equal(longCopy.workspaces[1].widgets.length,2,'long valid workspace IDs n
 const originalIds=new Set(longCopy.workspaces[0].widgets.map(w=>w.instanceId));
 assert(longCopy.workspaces[1].widgets.every(w=>!originalIds.has(w.instanceId)&&w.instanceId.length<=80));
 console.log('PASS duplicated widgets have independent bounded IDs even with a maximum-length workspace ID');
+
+const parent={...createWidget('container'),instanceId:'daily',config:{title:'Daily Operations'},components:[{...createWidget('note'),instanceId:'daily-note',config:{note:'Retain my working note'}}]};
+let v3=reduceComposer(defaultPreferences(),{type:'add',id:'my-workspace',widget:parent});
+v3=reduceComposer(v3,{type:'remove-component',id:'my-workspace',parentId:'daily',instanceId:'daily-note'});
+assert.equal(v3.workspaces[0].widgets[0].components!.length,0);
+assert.equal(v3.workspaces[0].recycle![0].item.config.note,'Retain my working note');
+v3=readPreferences(JSON.stringify(v3));
+v3=reduceComposer(v3,{type:'restore',id:'my-workspace',instanceId:'daily-note'});
+assert.equal(v3.workspaces[0].widgets[0].components![0].config.note,'Retain my working note');
+v3=reduceComposer(v3,{type:'remove',id:'my-workspace',instanceId:'daily'});
+v3=reduceComposer(readPreferences(JSON.stringify(v3)),{type:'restore',id:'my-workspace',instanceId:'daily'});
+assert.equal(v3.workspaces[0].widgets[0].components![0].config.note,'Retain my working note');
+const invalidNested=normalizePreferences({version:1,workspaces:[{id:'test',name:'Test',widgets:[{...parent,components:[parent]}]}]});
+assert.equal(invalidNested.workspaces[0].widgets[0].components!.length,0);
+assert.equal(readPreferences(JSON.stringify(firstFit)).workspaces[0].widgets[0].instanceId,firstFit.workspaces[0].widgets[0].instanceId);
+console.log('PASS additive legacy migration, nested container persistence, component and parent recycle/restore, retained notes and bounded nesting');
+
+let orphan=reduceComposer(defaultPreferences(),{type:'add',id:'my-workspace',widget:parent});
+orphan=reduceComposer(orphan,{type:'remove-component',id:'my-workspace',parentId:'daily',instanceId:'daily-note'});
+orphan=reduceComposer(orphan,{type:'remove',id:'my-workspace',instanceId:'daily'});
+orphan=reduceComposer(orphan,{type:'purge',id:'my-workspace',instanceId:'daily'});
+orphan=reduceComposer(orphan,{type:'restore',id:'my-workspace',instanceId:'daily-note'});
+assert.equal(orphan.workspaces[0].widgets[0].config.note,'Retain my working note');
+console.log('PASS a recycled component remains recoverable after permanent parent removal');
+
+// Permanent deletion touches only targeted recycled layouts; stale Undo cannot restore them.
+let purgeState=reduceComposer(v3,{type:'remove-component',id:'my-workspace',parentId:'daily',instanceId:'daily-note'});
+purgeState=reduceComposer(purgeState,{type:'create',id:'other-bin',name:'Other desktop'});
+purgeState=reduceComposer(purgeState,{type:'add',id:'other-bin',widget:{...createWidget('note'),instanceId:'other-note',config:{note:'Other desktop note'}}});
+purgeState=reduceComposer(purgeState,{type:'remove',id:'other-bin',instanceId:'other-note'});
+const otherBin=structuredClone(purgeState.workspaces[1]);
+const activeBeforePurge=structuredClone(purgeState.workspaces[0].widgets);
+const deleted=reduceComposer(purgeState,{type:'empty-recycle',id:'my-workspace',instanceIds:['daily-note']});
+assert.deepEqual(deleted.workspaces[0].widgets,activeBeforePurge);
+assert.deepEqual(deleted.workspaces[1],otherBin);
+assert.equal(deleted.workspaces[0].recycle!.length,0);
+assert.deepEqual(reduceComposer(deleted,{type:'restore',id:'my-workspace',instanceId:'daily-note'}),deleted);
+assert.deepEqual(readPreferences(JSON.stringify(deleted)),deleted);
+// A confirmation removes its explicit snapshot, preserving any later recycled items.
+let pending=reduceComposer(purgeState,{type:'remove',id:'my-workspace',instanceId:'daily'});
+pending=reduceComposer(pending,{type:'empty-recycle',id:'my-workspace',instanceIds:['daily-note','missing']});
+assert.equal(pending.workspaces[0].recycle!.length,1);
+assert.equal(pending.workspaces[0].recycle![0].item.instanceId,'daily');
+assert.deepEqual(pending.workspaces[1],otherBin);
+const singlePurged=reduceComposer(purgeState,{type:'purge',id:'my-workspace',instanceId:'daily-note'});
+assert.deepEqual(singlePurged.workspaces[0].widgets,activeBeforePurge);
+assert.deepEqual(singlePurged.workspaces[1],otherBin);
+assert.deepEqual(reduceComposer(singlePurged,{type:'restore',id:'my-workspace',instanceId:'daily-note'}),singlePurged);
+console.log('PASS scoped permanent deletion, bulk confirmation snapshots, active configuration preservation, unrelated bins, persisted purge and stale Undo rejection');

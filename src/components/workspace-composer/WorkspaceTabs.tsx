@@ -22,7 +22,7 @@ export function WorkspaceTabs({workspaces,activeId,panelId,onSelect,onCreate,onR
    {workspaces.map(w=><button ref={node=>{if(node)tabs.current.set(w.id,node);else tabs.current.delete(w.id);}} type="button" role="tab" id={`${panelId}-tab-${encodeURIComponent(w.id)}`} aria-controls={panelId} aria-selected={activeId===w.id} tabIndex={activeId===w.id?0:-1} key={w.id} title={w.name} onClick={()=>onSelect(w.id)}><span>{w.name}</span></button>)}
   </div>
   <div className="composer-workspace-actions">
-   <button type="button" disabled={workspaces.length>=MAX_WORKSPACES} onClick={()=>{onCreate();requestAnimationFrame(()=>tabs.current.get([...tabs.current.keys()].at(-1)!)?.focus());}}><StanzaIcon name="add"/>{text('New workspace','مساحة جديدة')}</button>
+   <button type="button" disabled={workspaces.length>=MAX_WORKSPACES} onClick={onCreate}><StanzaIcon name="add"/>{text('New workspace','مساحة جديدة')}</button>
    <details ref={menu} className="composer-workspace-menu" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.currentTarget.open=false;trigger.current?.focus();}}}>
     <summary ref={trigger} aria-label={text('Manage workspace','إدارة مساحة العمل')}><StanzaIcon name="settings"/><span>{text('Manage','إدارة')}</span></summary>
     <div className="composer-workspace-menu-content">

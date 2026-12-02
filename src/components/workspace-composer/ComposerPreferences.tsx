@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AuthUser } from '../../auth/auth-contract';
-import { readPreferences, reduceComposer, storageKey, type ComposerAction, type ComposerPreferences } from './workspace-model';
+import { readPreferences, reduceComposer, storageKey, legacyStorageKey, type ComposerAction, type ComposerPreferences } from './workspace-model';
 import { demoWorkspace } from './demo-workspace';
 const Context=createContext<{state:ComposerPreferences;dispatch:(action:ComposerAction)=>void;saveError:boolean;editingId:string|null;setEditingId:(id:string|null)=>void}|null>(null);
 export function ComposerPreferencesProvider({user,children}:{user:AuthUser;children:ReactNode}) {
@@ -8,7 +8,24 @@ export function ComposerPreferencesProvider({user,children}:{user:AuthUser;child
  return <ScopedProvider key={key} storage={key} user={user}>{children}</ScopedProvider>;
 }
 function ScopedProvider({storage,user,children}:{storage:string;user:AuthUser;children:ReactNode}){
- const [state,setState]=useState(()=>{try{const saved=localStorage.getItem(storage);if(saved!==null)return readPreferences(saved);const preset=demoWorkspace(user);if(preset){localStorage.setItem(storage,JSON.stringify(preset));return preset;}return readPreferences(null);}catch{return demoWorkspace(user)??readPreferences(null);}});
+ const [state,setState]=useState(()=>{
+  try{
+   const saved=localStorage.getItem(storage);
+   if(saved!==null)return readPreferences(saved);
+   const legacy=localStorage.getItem(legacyStorageKey(user.tenantId,user.id));
+   if(legacy!==null){
+    const migrated=readPreferences(legacy);
+    const serialized=JSON.stringify(migrated);
+    // Keep the original key intact, including when storage quota blocks the copy.
+    try{if(serialized.length<=200_000)localStorage.setItem(storage,serialized);}catch{}
+    return migrated;
+   }
+   const preset=demoWorkspace(user);
+   if(preset){localStorage.setItem(storage,JSON.stringify(preset));return preset;}
+   return readPreferences(null);
+  }catch{return demoWorkspace(user)??readPreferences(null);}
+ });
+
  const current=useRef(state);const [saveError,setSaveError]=useState(false);
  // Ephemeral editing intent survives module unmounts, but never crosses account/logout.
  const [editingId,setEditingId]=useState<string|null>(null);

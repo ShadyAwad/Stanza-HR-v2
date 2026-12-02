@@ -6,7 +6,8 @@ export function normaliseCommandSearchText(value: string) {
   return value
     .normalize('NFKD')
     .replace(COMBINING_MARKS, '')
-    .toLocaleLowerCase()
+    .toLowerCase()
+    .replace(/ـ/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
@@ -32,69 +33,81 @@ function scoreValue(value: string, query: string) {
   return 0;
 }
 
-export function scoreCommand(
-  command: StanzaCommand,
-  query: string,
-  options: {
-    recentCommandIds?: readonly string[];
-    currentContextId?: string;
-  } = {},
-) {
-  const normalisedQuery = normaliseCommandSearchText(query);
-  const label = normaliseCommandSearchText(command.label);
-  const description = normaliseCommandSearchText(command.description);
-  const keywords = command.keywords.map(normaliseCommandSearchText);
-
-  let relevance = normalisedQuery ? scoreValue(label, normalisedQuery) : 1;
-  if (normalisedQuery) {
-    relevance = Math.max(
-      relevance,
-      Math.max(0, ...keywords.map((keyword) => scoreValue(keyword, normalisedQuery) - 40)),
-      scoreValue(description, normalisedQuery) - 100,
-    );
+type Options = {recentCommandIds?: readonly string[]; currentContextId?: string};
+const index = new WeakMap<StanzaCommand, {aliases: string[]; compact: string[]; description: string}>();
+function documentFor(command: StanzaCommand) {
+  let doc = index.get(command);
+  if (!doc) {
+    const aliases = [...new Set([command.label, ...command.keywords].map(normaliseCommandSearchText))];
+    doc = {aliases, compact: aliases.map(value => value.replaceAll(' ', '')), description: normaliseCommandSearchText(command.description)};
+    index.set(command, doc);
   }
-  if (relevance <= 0) return Number.NEGATIVE_INFINITY;
-
-  const recentIndex = options.recentCommandIds?.indexOf(command.id) ?? -1;
-  const recentBoost = recentIndex >= 0 ? Math.max(1, 24 - recentIndex * 3) : 0;
-  const contextBoost = options.currentContextId && command.contextId === options.currentContextId ? 12 : 0;
-  return relevance * 1_000 + recentBoost + contextBoost;
+  return doc;
 }
 
-export function searchCommands(
-  commands: readonly StanzaCommand[],
-  query: string,
-  options: {
-    recentCommandIds?: readonly string[];
-    currentContextId?: string;
-  } = {},
-) {
-  return commands
-    .map((command, registryIndex) => ({
-      command,
-      registryIndex,
-      score: scoreCommand(command, query, options),
-    }))
-    .filter((result) => Number.isFinite(result.score))
-    .sort((left, right) => right.score - left.score || left.registryIndex - right.registryIndex)
-    .map((result) => result.command);
+function prepare(query: string) {
+  const q = normaliseCommandSearchText(query);
+  const framed = q.replace(/^(?:(?:please|could you|can you) )?(?:take me to|bring up|where can i (?:see|find)|where (?:are|is)|where do i|i want to (?:see|open)|show(?: me)?|open|find|go to|view) /, '')
+    .replace(/^(?:افتح|اعرض|اظهر|اين اجد|فين الاقي) /, '').replace(/ (?:please|this week)$/, '');
+  const subject = framed.replace(/^(?:my|the|our) /, '');
+  return {q, framed, subject, compact: q.replaceAll(' ', ''), compactSubject: subject.replaceAll(' ', '')};
 }
 
-/** Raw scores retain weak candidates for diagnostics; only lexical evidence wins arbitration. */
-export function rankCommandMatches(commands:readonly StanzaCommand[],query:string,options:Parameters<typeof scoreCommand>[2]={}) {
-  const q=normaliseCommandSearchText(query);
-  const lexical=(value:string)=>{const v=normaliseCommandSearchText(value);return v===q?'exact':q.length>=3&&(v.startsWith(q)||v.split(' ').some(token=>token.startsWith(q)))?'strong':'weak';};
-  return commands.map((command,registryIndex)=>{
-    const fields=[command.label,...command.keywords,command.description];
-    const evidence=fields.map(lexical);
-    // Descriptions explain destinations; they never constitute exact command aliases.
-    const confidence=!q?'strong':evidence.slice(0,-1).includes('exact')?'exact':evidence.includes('strong')?'strong':'weak';
-    return {command,registryIndex,score:scoreCommand(command,query,options),confidence};
-  }).filter(r=>Number.isFinite(r.score)).sort((a,b)=>b.score-a.score||a.registryIndex-b.registryIndex);
+function singleTypo(a: string, b: string) {
+  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i+1] && a[i+1] === b[i] && a.slice(i+2) === b.slice(i+2));
 }
-export function arbitrateLocalCommands(commands:readonly StanzaCommand[],query:string,options:Parameters<typeof scoreCommand>[2]={}) {
-  const ranked=rankCommandMatches(commands,query,options);
-  const exact=ranked.filter(r=>r.confidence==='exact');
-  const accepted=exact.length?exact:ranked.filter(r=>r.confidence==='strong');
-  return {ranked,commands:accepted.map(r=>r.command),confidence:exact.length?'exact':accepted.length?'strong':'weak',shouldResolve:!!query.trim()&&!accepted.length};
+
+function match(command: StanzaCommand, query: ReturnType<typeof prepare>, options: Options) {
+  const doc = documentFor(command);
+  const {q, framed, subject, compact, compactSubject} = query;
+  let best = q ? 0 : 700;
+  for (const [i, field] of doc.aliases.entries()) {
+    if (!q) break;
+    let score = 0;
+    if (field === q) score = i === 0 ? 1020 : 1000;
+    else if (doc.compact[i] === compact) score = 970;
+    else if (field === framed) score = 930;
+    else if (framed !== subject && field.startsWith('my ') && singleTypo(framed, field)) score = 910;
+    else if (subject && doc.compact[i] === compactSubject) score = 900;
+    else if (q.length >= 3 && (field.startsWith(q) || field.split(' ').some(token => token.startsWith(q)))) score = 740;
+    else if (singleTypo(subject, field)) score = 680;
+    else score = Math.min(300, scoreValue(field, q));
+    best = Math.max(best, score);
+  }
+  if (!best && q) best = Math.max(0, Math.min(190, scoreValue(doc.description,q) - 100));
+  const recent = options.recentCommandIds?.indexOf(command.id) ?? -1;
+  const boost = (recent >= 0 ? Math.max(1,24 - 3*recent) : 0) + (options.currentContextId && options.currentContextId === command.contextId ? 12 : 0);
+  return {command, score: best ? best * 1000 + boost : -Infinity, confidence: best >= 970 ? 'exact' : best >= 680 ? 'strong' : 'weak'};
+}
+
+export function scoreCommand(command: StanzaCommand, query: string, options: Options = {}) {
+  return match(command, prepare(query), options).score;
+}
+
+export function rankCommandMatches(commands: readonly StanzaCommand[], query: string, options: Options = {}) {
+  const prepared = prepare(query);
+  if (query.trim() && !prepared.q) return [];
+  return commands.map((command, registryIndex) => ({...match(command, prepared, options), registryIndex}))
+    .filter(result => Number.isFinite(result.score)).sort((a,b) => b.score - a.score || a.registryIndex - b.registryIndex);
+}
+
+export function searchCommands(commands: readonly StanzaCommand[], query: string, options: Options = {}) {
+  return rankCommandMatches(commands, query, options).map(result => result.command);
+}
+
+export function arbitrateLocalCommands(commands: readonly StanzaCommand[], query: string, options: Options = {}) {
+  const ranked = rankCommandMatches(commands, query, options);
+  const best = ranked[0];
+  const confidence = best?.confidence ?? 'weak';
+  // Keep ties for ambiguous queries. A personal view outranks general module suggestions.
+  const tier = (score: number) => Math.floor(score / 1000);
+  const accepted = confidence === 'weak' ? [] : ranked.filter(result =>
+    result.confidence === confidence && (!query.trim() || tier(result.score) === tier(best.score)));
+  return {ranked, commands: accepted.map(result => result.command), confidence,
+    shouldResolve: Boolean(query.trim()) && !accepted.length};
 }

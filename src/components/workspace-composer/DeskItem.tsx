@@ -80,6 +80,7 @@ export default function DeskItem({widget,module,onLaunch,result,onSave}:Props){
       {!equipment&&<select aria-label={text('Opened within','تاريخ الفتح')} value={days} onChange={e=>onSave({...config,days:Number(e.target.value) as 0|7|30})}>{[0,7,30].map(n=><option key={n} value={n}>{n?n+' '+text('days','أيام'):text('All dates','كل التواريخ')}</option>)}</select>}
     </div>
     <p>{equipment?text('Assigned items','العهد المسندة'):text('Tickets in current snapshot','الطلبات في اللقطة الحالية')} · {rows.length}</p>
+    {!rows.length&&<div className="desk-chart-empty" role="status"><strong>{equipment?text('No equipment assigned to you','لا توجد عهد مسندة إليك'):text('No support tickets in this selection','لا توجد طلبات دعم ضمن هذا الاختيار')}</strong><p>{equipment?text('Choose Support tickets above to view another source.','اختر طلبات الدعم أعلاه لعرض مصدر آخر.'):text('Choose another source or widen the date filter.','اختر مصدراً آخر أو وسّع الفترة الزمنية.')}</p></div>}
     {config.chartStyle==='donut'&&parts.length>0&&<div aria-hidden="true" className="desk-ring" style={{backgroundImage:'conic-gradient('+parts.map(r=>r.stop).join(',')+')'}}/>}
     <ul>{parts.map(r=><li key={r.label}><span>{r.label}</span><strong>{r.count}</strong>{config.chartStyle!=='donut'&&<i style={{width:(100*r.count/rows.length)+'%',background:r.color}}/>}</li>)}</ul>
   </div>;

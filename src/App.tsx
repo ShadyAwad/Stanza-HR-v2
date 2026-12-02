@@ -1,5 +1,6 @@
+import {useStanzaPreferences} from './lib/StanzaPreferencesContext';
 import {setApiRequestIdentity} from './lib/api';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Login } from './pages/Login';
 import { LanguageProvider } from './lib/LanguageContext';
 import { ThemeProvider } from './lib/ThemeContext';
@@ -92,6 +93,8 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser>(getStoredUser);
   const [pendingRecognition, setPendingRecognition] = useState<RecognitionCelebrationPayload | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
+  const {bindAppearanceOwner}=useStanzaPreferences();
+  useLayoutEffect(()=>{bindAppearanceOwner(sessionChecked&&authState==='authenticated'?{tenantId:authUser.tenantId,id:authUser.id}:null)},[sessionChecked,authState,authUser.tenantId,authUser.id,bindAppearanceOwner]);
   const [restoredSession, setRestoredSession] = useState(false);
   const [authBackgroundPulse, setAuthBackgroundPulse] = useState<AuthVisualState>('idle');
   const [authTransition, setAuthTransition] = useState<AuthTransition | null>(null);

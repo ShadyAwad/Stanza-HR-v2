@@ -20,10 +20,12 @@ import { useIntelligentRouter } from './useIntelligentRouter';
 import { routerFeedback, answerFeedback } from './router-feedback';
 import type {RouterResult} from '../../lib/intelligent-router';
 import { EntityClarification } from './EntityClarification';
+import {isReportRequest} from '../../lib/report-interpretation';
+import {ReportPanel} from './ReportPanel';
 import { RouterReview } from './RouterReview';
 import { OpenAIConnection } from './OpenAIConnection';
 
-type DisplayGroup = CommandGroup | 'recent';
+type DisplayGroup = CommandGroup | 'recent' | 'matches';
 
 export type CommandPaletteLabels = {
   title: string;
@@ -35,10 +37,11 @@ export type CommandPaletteLabels = {
   keyboardHelp: string;
   mobileHelp: string;
   viewAllCommands: (count: number) => string;
-  groups: Record<DisplayGroup, string>;
+  groups: Record<CommandGroup | 'recent', string>;
 };
 
 type Props = {
+  reportPreferenceKey?: string;
   commands: readonly StanzaCommand[];
   recentCommandIds: readonly string[];
   currentContextId?: string;
@@ -59,6 +62,7 @@ const GROUP_ORDER: readonly CommandGroup[] = [
 ];
 
 export function CommandPalette({
+  reportPreferenceKey,
   commands,
   recentCommandIds,
   currentContextId,
@@ -78,6 +82,16 @@ export function CommandPalette({
   const resultsRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef(new Map<string, HTMLButtonElement>());
   const [query, setQuery] = useState('');
+  const [previewQuery,setPreviewQuery]=useState<string|null>(null);
+  const reportRequest=useMemo(()=>isReportRequest(query),[query]);
+  const [dismissedReportQuery,setDismissedReportQuery]=useState<string|null>(null);
+  const reportMatch=reportRequest&&dismissedReportQuery!==query;
+  const reportOpen=reportMatch&&previewQuery===query;
+  const openReport=()=>{setDismissedReportQuery(null);setPreviewQuery(query)};
+  const backToSearch=()=>{
+    setPreviewQuery(null);setDismissedReportQuery(query);setSelectedIndex(0);
+    inputRef.current?.focus({preventScroll:true});
+  };
   const [showReview,setShowReview] = useState(false);
   const routerText = (en: string, ar: string) => isRtl ? ar : en;
   const semanticLabel = (state: string) => ({
@@ -123,7 +137,7 @@ export function CommandPalette({
     [commands, currentContextId, query, validRecentIds],
   );
   const orderedResults=localSearch.commands;
-  const router = useIntelligentRouter(query, orderedResults.length, commands);
+  const router = useIntelligentRouter(reportMatch?'':query, orderedResults.length, commands);
   const executeCommand = (command: StanzaCommand) => { void router.confirm(command); onExecute(command,router.result); };
   const suggestedIds = useMemo(() => {
     const ids = new Set<string>(validRecentIds);
@@ -152,6 +166,10 @@ export function CommandPalette({
       if (recent.length) groups.push({ id: 'recent', commands: recent });
     }
 
+    if (query.trim()) {
+      const matches = (orderedResults.length ? orderedResults : router.routedCommands).slice(0, 8);
+      return matches.length ? [{id: 'matches' as const, commands: matches}] : [];
+    }
     for (const group of GROUP_ORDER) {
       const matches = (orderedResults.length ? orderedResults : router.routedCommands).filter((command) => (
         command.group === group
@@ -232,6 +250,11 @@ export function CommandPalette({
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if(reportMatch&&event.key==='Enter'){
+      event.preventDefault();
+      if(!event.repeat)openReport();
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       moveSelection(selectedIndex + 1);
@@ -254,10 +277,11 @@ export function CommandPalette({
   };
 
   const trapFocus = (event: KeyboardEvent<HTMLElement>) => {
+    if(event.key==='Escape'){if(!event.defaultPrevented){event.preventDefault();onClose()}return}
     if (event.key !== 'Tab') return;
     const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-    ) || []).filter((element) => !element.hasAttribute('hidden'));
+      'button:not([disabled]), select:not([disabled]), summary, input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+    ) || []).filter((element) => !element.hasAttribute('hidden')&&!element.matches(':disabled')&&element.getClientRects().length>0);
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -293,7 +317,7 @@ export function CommandPalette({
         aria-labelledby={titleId}
         dir={isRtl ? 'rtl' : 'ltr'}
         onKeyDown={trapFocus}
-        className="stanza-command-palette flex max-h-full w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-emerald-500/25 bg-white shadow-2xl shadow-black/35 dark:bg-[#061411] sm:max-h-[min(82dvh,42rem)]"
+        className={cn(reportOpen?"max-w-4xl":"max-w-2xl","stanza-command-palette flex max-h-full w-full flex-col overflow-hidden rounded-xl border border-emerald-500/25 bg-white shadow-2xl shadow-black/35 dark:bg-[#061411] sm:max-h-[min(82dvh,42rem)]")}
       >
         <div className="border-b border-emerald-500/15 p-3 sm:p-4">
           <div className="flex items-center gap-2">
@@ -305,24 +329,24 @@ export function CommandPalette({
                 type="text"
                 value={query}
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  setPreviewQuery(null);setDismissedReportQuery(null);setQuery(event.target.value);
                   if (!event.target.value) setShowAll(false);
                 }}
                 onKeyDown={handleSearchKeyDown}
                 placeholder={routerText('Search commands or ask Stanza…', 'ابحث عن أمر أو اسأل Stanza…')}
                 aria-controls={resultsId}
                 aria-describedby={`${helpId}${isMobileLayout && keyboardModality ? ` ${keyboardHelpId}` : ''}`}
-                aria-activedescendant={selectedCommand ? `stanza-command-${selectedCommand.id}` : undefined}
+                aria-activedescendant={!reportMatch&&selectedCommand ? `stanza-command-${selectedCommand.id}` : undefined}
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full bg-transparent py-2 text-base font-semibold text-slate-900 outline-none placeholder:text-slate-400 dark:text-emerald-50 dark:placeholder:text-emerald-100/40"
+                className="w-full rounded-md bg-transparent py-2 text-base font-semibold text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 placeholder:text-slate-400 dark:text-emerald-50 dark:placeholder:text-emerald-100/40"
               />
             </label>
             {query && (
               <button
                 type="button"
                 onClick={() => {
-                  setQuery('');
+                  setPreviewQuery(null);setDismissedReportQuery(null);setQuery('');
                   setShowAll(false);
                   inputRef.current?.focus();
                 }}
@@ -342,13 +366,16 @@ export function CommandPalette({
             </button>
           </div>
           <p id={helpId} className="mt-1 px-7 text-[11px] text-slate-500 dark:text-emerald-100/45">
-            {routerText('Ask Stanza: type a command or describe where you want to go. ', 'اسأل Stanza: اكتب أمرًا أو صف ما تريد فتحه. ')}{isMobileLayout ? labels.mobileHelp : labels.keyboardHelp}
+            {reportOpen?routerText('Review the parameters before generating. Escape to close.','راجع المعايير قبل الإنشاء. اضغط Escape للإغلاق.'): <>{routerText('Ask Stanza: type a command or describe where you want to go. ', 'اسأل Stanza: اكتب أمرًا أو صف ما تريد فتحه. ')}{isMobileLayout ? labels.mobileHelp : labels.keyboardHelp}</>}
           </p>
           {isMobileLayout && keyboardModality && (
             <p id={keyboardHelpId} className="sr-only">{labels.keyboardHelp}</p>
           )}
         </div>
 
+        {!query.trim()&&<button type="button" className="border-b p-3 text-start font-semibold" onClick={()=>{const q=isRtl?'تقرير':'create report';setQuery(q);setPreviewQuery(q)}}>{routerText('Create a report','إنشاء تقرير')}</button>}
+        {reportRequest&&!reportMatch&&<button type="button" className="stanza-interactive-control border-b p-3 text-start text-sm font-semibold" onClick={openReport}>{routerText('Return to report preview','العودة إلى معاينة التقرير')}</button>}
+        {reportMatch?(reportOpen?<ReportPanel id={resultsId} onBack={backToSearch} preferenceKey={reportPreferenceKey} key={query} query={query} rtl={isRtl}/>:<button type="button" className="p-4 text-start font-semibold" onClick={openReport}>{routerText('Preview report','معاينة التقرير')}</button>):<>
         {query.trim() && orderedResults.length > 0 && <p className="border-b p-3 text-xs" role="status">{routerText('Normal command match', 'نتيجة بحث الأوامر المعتادة')}</p>}
         {router.status && <p className="px-3 py-2 text-xs" role="status">{routerText(
           'Semantic embeddings: ' + semanticLabel(router.status.semanticState) + '. AI reasoning: ' + reasoningLabel(router.status.reasoningState) + '.',
@@ -383,7 +410,7 @@ export function CommandPalette({
                   id={groupId}
                   className="px-2 pb-1 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-emerald-100/45"
                 >
-                  {labels.groups[group.id]}
+                  {group.id === 'matches' ? routerText('Search results', 'نتائج البحث') : labels.groups[group.id]}
                 </h2>
                 <div className="space-y-1">
                   {group.commands.map((command) => {
@@ -417,7 +444,7 @@ export function CommandPalette({
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-bold">{command.label}</span>
                           <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-emerald-100/45">
-                            {command.description}
+                            {query.trim() && <>{command.type === 'navigation' ? routerText('Module', 'وحدة') : command.type === 'internal_view' ? routerText('View', 'عرض') : routerText('Action', 'إجراء')} · </>}{command.description}
                           </span>
                         </span>
                         {selected && (
@@ -462,6 +489,7 @@ export function CommandPalette({
             {labels.resultCount(flatResults.length)}
           </span>
         </div>
+        </>}
       </section>
     </div>,
     document.body,

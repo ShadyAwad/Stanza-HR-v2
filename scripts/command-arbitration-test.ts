@@ -14,3 +14,21 @@ assert.equal(arbitrateLocalCommands(commands,'font',{recentCommandIds:['expenses
 assert.equal(rankCommandMatches(commands,'font').find(r=>r.command.id==='settings:font')?.confidence,'exact');
 assert.equal(arbitrateLocalCommands(commands.filter(c=>c.id!=='navigation:liveEmployees'),'live employees').commands.length,0,'absent authorized command cannot be restored by an alias');
 console.log('PASS actual registry arbitration: exact, strong, weak, authorization, Arabic and recency boundaries');
+
+const navigationCases: [string,string][] = [
+  ...['workspace','work space','work-space','work_space','workspcae','personal desktop',
+    'Open my personal workspace','Could you take me to my work space please','مَسَاحَةُ العَمَل'].map(q => [q,'navigation:composer'] as [string,string]),
+  ['show my attendance','router:attendance'], ['where do I clock in','navigation:geofence'],
+  ['show my schedule','roster:schedule'], ['Show my schedule this week','roster:schedule'],
+  ['show my shifts this week','roster:schedule'], ['show my assests','router:my-assets'],
+  ['find my messages','navigation:communications'], ['bring up the inbox','navigation:communications'],
+  ['where are my leave requests','roster:leave'], ['find employee equipment','navigation:assets'],
+  ['show hiring candidates','navigation:hiring'], ['take me to our assigned devices','navigation:assets'],
+];
+for (const [q,id] of navigationCases) {
+  assert.equal(arbitrateLocalCommands(commands,q).commands[0]?.id,id,q);
+}
+assert.equal(arbitrateLocalCommands(commands.filter(c=>c.id!=='navigation:composer'),'workspcae').commands.length,0);
+assert.equal(arbitrateLocalCommands(commands,'!!!').commands.length,0);
+assert(arbitrateLocalCommands(commands,'pay').commands.length > 1);
+console.log('PASS', navigationCases.length, 'ranked navigation queries and permission, punctuation and ambiguity checks');

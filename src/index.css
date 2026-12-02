@@ -2672,3 +2672,26 @@ button.stanza-refresh-action:not(:disabled):is(:hover,:active){transform:none;sc
     .stanza-desktop-rail .stanza-navigation-item[aria-current=page] {background:color-mix(in srgb,var(--stanza-accent) 26%,var(--stanza-surface-panel))}
   }
 }
+
+/* Keep document actions in the editor flow at every viewport size. */
+.stanza-document-workspace .stanza-document-modebar {display:flex;align-items:center;flex-wrap:wrap;gap:12px;position:sticky;top:0;z-index:5}
+.stanza-document-workspace .stanza-document-mode-controls {margin-inline-start:auto;align-items:center}
+.stanza-document-workspace .stanza-advanced-exit {position:static!important;flex:none}
+.stanza-document-workspace .stanza-document-publish-cluster {display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0}
+.stanza-document-publish-cluster [role=status] {max-width:22rem;white-space:normal}
+@media(max-width:600px){.stanza-document-workspace .stanza-document-publish-cluster{flex-basis:100%;justify-content:space-between}}
+
+.stanza-document-workspace .stanza-document-mode-controls{order:3;margin-inline-start:0}
+.stanza-document-workspace .stanza-document-publish-cluster{order:2;margin-inline-start:auto}
+[data-performance-isolation][data-mobile]{width:auto;max-width:100%;min-width:0;margin:12px;overflow-wrap:anywhere}
+[data-performance-isolation][data-mobile] :is(input,select,textarea){max-width:100%;min-width:0}
+[data-performance-isolation][data-mobile] .flex{flex-wrap:wrap}
+@media(max-width:600px){.stanza-document-workspace .stanza-document-mode-controls{order:2;margin-inline-start:auto}.stanza-document-workspace .stanza-document-publish-cluster{order:3;margin-inline-start:0}}
+
+.stanza-document-workspace .stanza-document-modebar:has(.stanza-advanced-exit){padding-inline-end:0}
+.stanza-document-workspace .stanza-document-mode-controls .stanza-advanced-exit{order:2}
+@media(max-width:600px){
+ .stanza-document-workspace .stanza-document-modebar>strong{display:flex}
+ .stanza-document-workspace .stanza-document-publish-cluster [role=status]{max-width:calc(100% - 130px)}
+ .stanza-document-workspace .stanza-document-publish-cluster>.stanza-document-publish{margin-inline-start:auto}
+}

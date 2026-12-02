@@ -1,3 +1,4 @@
+import {activeSavedTheme} from '../lib/custom-theme-presets';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStanzaPreferences } from '../lib/StanzaPreferencesContext';
 import { useTheme } from '../lib/ThemeContext';
@@ -15,11 +16,15 @@ function paintEditorPreview(preview: HTMLElement | null, value: CustomThemeConfi
   preview.style.setProperty('--stanza-surface-hover',palette.tokens['hover-surface']);
 }
 
-export default function CustomThemeEditor() {
-  const { customTheme, setCustomTheme, setLanyardPreview } = useStanzaPreferences();
+export default function CustomThemeEditor({onDirty}:{onDirty?:(dirty:boolean)=>void}={}) {
+  const { customTheme, setCustomTheme, setLanyardPreview,themeLibrary,saveSavedTheme } = useStanzaPreferences();
   const { theme } = useTheme();
   const { t, isRtl } = useLanguage();
   const id = useId();
+  const active=themeLibrary&&activeSavedTheme(themeLibrary);
+  const [name,setName]=useState(active?.name??'Custom');
+  const [baseline,setBaseline]=useState({config:customTheme,name:active?.name??'Custom',revision:active?.revision??0});
+  const [saveError,setSaveError]=useState(false);
   const [draft, setDraft] = useState(customTheme);
   const editor=useRef<HTMLElement>(null);
   const draftRef=useRef(draft);draftRef.current=draft;
@@ -31,21 +36,21 @@ export default function CustomThemeEditor() {
       // Preserve the existing live preview boundary. Updating the whole page's
       // inherited tokens on every frame was measured to dominate style work.
       paintEditorPreview(editor.current?.querySelector<HTMLElement>('.stanza-custom-preview') ?? null,value,current.current.theme);
-      if(value.pointerColor!==draftRef.current.pointerColor || value.cursorColor!==draftRef.current.cursorColor || JSON.stringify(value.lanyardStyle)!==JSON.stringify(draftRef.current.lanyardStyle))setDraft(value);
+      setDraft(value);
 
     },
     commit:value=>{
       draftRef.current=value;setDraft(value);
-      if([...COLOR_FIELDS,'cursorColor','pointerColor'].every(field=>value[field]===null || normaliseCustomAccent(value[field])!==null) && (['cardColor','accentColor','strapColor'] as const).every(field=>value.lanyardStyle[field]===null || normaliseCustomAccent(value.lanyardStyle[field])!==null)) current.current.setCustomTheme(value);
+      // Settle updates the draft only. Saving remains an explicit action.
     },
     adjusting:active=>{if(active)document.documentElement.dataset.themeAdjusting='true';else delete document.documentElement.dataset.themeAdjusting;},
     frame:fn=>requestAnimationFrame(fn),cancelFrame:id=>cancelAnimationFrame(id),
     timeout:(fn,delay)=>window.setTimeout(fn,delay),cancelTimeout:id=>window.clearTimeout(id),
   }),[]);
-  useEffect(()=>{session.cancel();setDraft(customTheme);paintEditorPreview(editor.current?.querySelector<HTMLElement>('.stanza-custom-preview') ?? null,customTheme,current.current.theme);},[customTheme,session]);
+
   useEffect(()=>{
-    const flush=()=>session.flush();window.addEventListener('pagehide',flush);
-    return()=>{window.removeEventListener('pagehide',flush);session.flush();};
+    const flush=()=>session.cancel();window.addEventListener('pagehide',flush);
+    return()=>{window.removeEventListener('pagehide',flush);session.cancel();};
   },[session]);
   const colorInput=<K extends keyof CustomThemeConfig>(field:K,value:CustomThemeConfig[K])=>session.queue(config=>({...config,[field]:value}));
   const valid = [...COLOR_FIELDS, 'cursorColor', 'pointerColor'].every((field) => draft[field] === null || normaliseCustomAccent(draft[field]) !== null)
@@ -56,16 +61,24 @@ export default function CustomThemeEditor() {
   useEffect(() => { setLanyardPreview(lanyardPreview); return () => setLanyardPreview(null); }, [lanyardPreview, setLanyardPreview]);
   const palette = useMemo(() => deriveCustomTheme(normalized, theme), [normalized, theme]);
   const previewStyle = useMemo(() => ({ ...Object.fromEntries(Object.entries(palette.tokens).map(([key, value]) => [`--stanza-${key}`, value])), '--stanza-surface-hover': palette.tokens['hover-surface'] }) as CSSProperties, [palette]);
-  const changed = JSON.stringify(normalized) !== JSON.stringify(customTheme);
+  const changed = JSON.stringify(normalized) !== JSON.stringify(baseline.config)||name!==baseline.name;
+  useEffect(()=>{onDirty?.(changed);return()=>onDirty?.(false)},[changed,onDirty]);
+  const discard=()=>{session.cancel();setDraft(customTheme);setName(active?.name??'Custom');setBaseline({config:customTheme,name:active?.name??'Custom',revision:active?.revision??0});setSaveError(false)};
   const update = <K extends keyof CustomThemeConfig>(field: K, value: CustomThemeConfig[K]) => setDraft((current) => ({ ...current, [field]: value }));
-  const commit = () => { if (valid) setCustomTheme(normalized); };
+  const commit = () => {
+    session.flush();const value=normaliseCustomTheme(draftRef.current);
+    if(!valid||!name.trim())return;
+    if(active){if(!saveSavedTheme(name,value,baseline.revision)){setSaveError(true);return}}
+    else setCustomTheme(value);
+    setDraft(value);setBaseline({config:value,name:name.trim(),revision:baseline.revision+1});setName(name.trim());setSaveError(false);
+  };
   const colorControl = (field: typeof COLOR_FIELDS[number]) => {
     const value = draft[field];
     const derived = field === 'textColor' ? palette.tokens['text-primary'] : field === 'hoverHighlight' ? palette.tokens['hover-surface'] : normalized.accent;
     const swatch = normaliseCustomAccent(value) ?? derived;
     const invalid = value !== null && normaliseCustomAccent(value) === null;
     return <div className="stanza-studio-color" key={field}>
-      <label htmlFor={`${id}-${field}`}>{t(`studio.${field}`)}<small>{value === null ? t(field === 'textColor' ? 'studio.auto' : 'studio.derived') : t('studio.custom')}</small></label>
+      <label htmlFor={`${id}-${field}`}>{t(`studio.${field}`)}<small>{normalized.foundation&&(value===null||field==='accent'&&value===normalized.foundation.accent)?(isRtl?'من المظهر الأصلي':'From source preset'):value === null ? t(field === 'textColor' ? 'studio.auto' : 'studio.derived') : t('studio.custom')}</small></label>
       <input type="color" aria-label={`${t(`studio.${field}`)} — ${t('background.colorPicker')}`} value={swatch} onInput={(event) => colorInput(field, event.currentTarget.value)}
         onChange={event=>{if(event.nativeEvent.type==='change')session.flush();}} onBlur={()=>session.flush()} onKeyUp={()=>session.flush()} />
       <input id={`${id}-${field}`} type="text" dir="ltr" value={value ?? ''} placeholder={derived} spellCheck={false} maxLength={7}
@@ -78,7 +91,10 @@ export default function CustomThemeEditor() {
 
   return <section ref={editor} className="stanza-custom-editor" dir={isRtl ? 'rtl' : 'ltr'} aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>{t('studio.title')}</h3>
-    <p>{t('studio.help')}</p>
+    <p>{isRtl?'معاينة مباشرة هنا. لا تتغير القيم المحفوظة حتى تضغط حفظ.':'Live preview here. Saved values change only when you choose Save.'}</p>
+    {active&&<label className="theme-preset-name">{isRtl?'اسم المظهر':'Preset name'}<input className="stanza-form-control" maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>}
+    <p role="status" aria-live="polite">{changed?(isRtl?'تغييرات غير محفوظة':'Unsaved changes'):(isRtl?'محفوظ':'Saved')}</p>
+    {saveError&&<p role="alert">{isRtl?'تعذّر الحفظ أو تغيّر المظهر في تبويب آخر. تجاهل التعديلات لتحميل أحدث القيم.':'Could not save, or this preset changed in another tab. Discard to load its latest values.'}</p>}
     <details className="stanza-studio-section" open>
       <summary>{t('studio.colors')}</summary>
       <div className="stanza-studio-fields">{COLOR_FIELDS.map(colorControl)}</div>
@@ -115,9 +131,9 @@ export default function CustomThemeEditor() {
     </div>
     <p>{t('studio.previewHelp')}</p>
     <div className="stanza-studio-actions">
-      <button type="button" className="stanza-primary-action stanza-theme-primary" disabled={!valid || !changed} onClick={commit}>{t('studio.apply')}</button>
-      <button type="button" className="stanza-secondary-action" disabled={!changed && valid} onClick={() => setDraft(customTheme)}>{t('studio.discard')}</button>
-      <button type="button" className="stanza-secondary-action" onClick={() => { setDraft({ ...DEFAULT_CUSTOM_THEME }); setCustomTheme({ ...DEFAULT_CUSTOM_THEME }); }}>{t('studio.reset')}</button>
+      <button type="button" className="stanza-primary-action stanza-theme-primary" disabled={!valid || !changed || !name.trim()} onClick={commit}>{isRtl?'حفظ المظهر':'Save preset'}</button>
+      <button type="button" className="stanza-secondary-action" disabled={!changed && valid} onClick={discard}>{t('studio.discard')}</button>
+      <button type="button" className="stanza-secondary-action" onClick={() => { session.cancel();setDraft({ ...DEFAULT_CUSTOM_THEME }); }}>{t('studio.reset')}</button>
     </div>
   </section>;
 }

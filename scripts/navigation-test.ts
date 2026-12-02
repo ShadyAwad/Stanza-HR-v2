@@ -157,8 +157,8 @@ const checks: Array<[string, boolean]> = [
   ['mode shortcut and Settings use the shared navigation preference transition',
     /onDesktopModeChange=\{changeNavigationMode\}/.test(dashboard) && /onClick=\{\(\) => changeNavigationMode\(mode\)\}/.test(dashboard) &&
     /aria-label=\{modeLabel\}/.test(nav) && /setDesktopNavigationMode\(mode\)/.test(dashboard)],
-  ['mobile launcher contracts the tray while retaining the focus anchor',
-    /data-tray-contracted=\{isMobileLayout && open\}/.test(nav) && /--tray-anchor-width/.test(nav)],
+  ['mobile launcher keeps the horizontal tray available and its focus anchor',
+    /data-tray-contracted=\{false\}/.test(nav) && /--tray-anchor-width/.test(nav)],
   ['external lanyard remains mounted and visible while navigation or Settings is open', !/isLanyardSceneReady|hidden=\{/.test(dashboard) && /interactionEnabled=\{!reelingBadge && !showControlCenter && isDashboardVisible\}/.test(dashboard) && /aria-hidden=\{!interactionEnabled\}/.test(read('src/components/lanyard/StanzaDashboardLanyard.tsx'))],
   ['launcher has no independent decorative starter line or origin dot', /<div data-stanza-lanyard-anchor className="relative shrink-0">[\s\S]*?<\/div>\s*\);/.test(nav) && !/showLanyardDock/.test(nav) && !/h-7 w-px/.test(nav) && !/bg-gradient-to-b from-emerald-400/.test(nav)],
   ['3D lanyard anchor begins directly at the shared launcher wrapper bottom edge', /querySelector<HTMLElement>\('\[data-stanza-lanyard-anchor\]'\)/.test(dashboard) && /y: -\(rect\.bottom \/ viewportHeight\) \* 2 \+ 1/.test(dashboard) && !/LANYARD_ANCHOR_VERTICAL_OFFSET_PX/.test(dashboard) && !/translateY\(12px\)/.test(read('src/components/lanyard/StanzaDashboardLanyard.tsx'))],
@@ -211,7 +211,7 @@ const checks: Array<[string, boolean]> = [
     !/rosterSubview === view \? '[^']*bg-emerald/.test(dashboard)],
   ['Settings navigation, preset, language, and roster presentation choices delegate selected styling to semantic state',
     /aria-checked=\{desktopNavigationMode === mode\}[\s\S]{0,260}stanza-interactive-control/.test(dashboard) &&
-    /aria-checked=\{selected\}[\s\S]{0,400}stanza-interactive-control/.test(dashboard) &&
+    /aria-checked=\{library.selected===p.id\}[\s\S]{0,120}stanza-interactive-control/.test(read('src/components/AppearancePresets.tsx')) && /theme-preset-card\[aria-checked=true\]/.test(read('src/components/theme-presets.css')) &&
     /aria-pressed=\{lang === 'en'\}/.test(dashboard) &&
     /aria-pressed=\{lang === 'ar'\}/.test(dashboard) &&
     /aria-checked=\{rosterDisplayMode === mode\}[\s\S]{0,220}stanza-interactive-control/.test(dashboard) &&

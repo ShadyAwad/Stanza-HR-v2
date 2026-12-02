@@ -23,7 +23,6 @@ import { FontSizeControl } from '../components/ui/FontSizeControl';
 import { ComposerPreferencesProvider, useComposerPreferences } from '../components/workspace-composer/ComposerPreferences';
 import { AddToWorkspace } from '../components/workspace-composer/AddToWorkspace';
 import { AttendanceWorkspace } from '../components/attendance/AttendanceWorkspace';
-import CustomThemeEditor from '../components/CustomThemeEditor';
 import { Component, lazy, Suspense, useCallback, useState, useEffect, useMemo, useRef, type ChangeEvent, type ErrorInfo, type MouseEvent, type ReactNode, type SetStateAction } from 'react';
 import { 
   Fingerprint, MapPin, Map, Navigation, X,
@@ -74,7 +73,7 @@ import {
   type DashboardWorkspaceId,
   type WorkspaceVisibilityKey,
 } from '../navigation/workspace-registry';
-import { backgroundPresets } from '../lib/background-presets';
+import AppearancePresets from '../components/AppearancePresets';
 import { defaultPerformanceIsolation, normalisePerformanceIsolation, PERFORMANCE_ISOLATION_STORAGE_KEY, type PerformanceIsolation } from '../lib/performance-isolation';
 import { recordDevRender } from '../lib/render-diagnostics';
 import { loadDevMeasured, markDevPerformance, recordDevInteraction } from '../lib/dev-performance';
@@ -1722,7 +1721,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
           group: 'quickActions',
           label: text('Open Roster Schedule', 'فتح جدول المناوبات'),
           description: text('View your authorised schedule.', 'عرض جدولك المصرح به.'),
-          keywords: ['roster', 'schedule', 'shift', 'جدول', 'مناوبة'],
+          keywords: ['my schedule', 'my shifts', 'roster', 'schedule', 'shift', 'جدول', 'مناوبة'],
           icon: <Calendar className="h-5 w-5" />,
           execute: () => openRosterView('schedule'),
           allowed: true,
@@ -1764,7 +1763,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
           group: 'quickActions',
           label: text('Open Leave', 'فتح الإجازات'),
           description: text('View leave requests and balances.', 'عرض طلبات الإجازة والأرصدة.'),
-          keywords: ['leave', 'time off', 'absence', 'إجازة', 'غياب'],
+          keywords: ['leave requests', 'طلبات الإجازة', 'leave', 'time off', 'absence', 'إجازة', 'غياب'],
           icon: <Calendar className="h-5 w-5" />,
           execute: () => openRosterView('leave'),
           allowed: true,
@@ -2235,12 +2234,12 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     availableIds:availableNavigationIds,activeId:destination,select:selectNavigationItem,capabilitiesReady:semanticCapsReady});
   const historyDestination = destination === 'composer' ? 'composer:' + composerPreferences.state.activeId : destination;
   const navigationHistory = useNavigationHistory(historyDestination, value => {
-    if (value.startsWith('composer:')) return composerPreferences.state.workspaces.some(w => w.id === value.slice(9));
+    if (value.startsWith('composer:')) return availableNavigationIds.has('composer') && composerPreferences.state.workspaces.some(w => w.id === value.slice(9));
     return navigationItems.some(item => item.id === value);
   }, value => {
     if (value.startsWith('composer:')) { composerPreferences.dispatch({type:'select',id:value.slice(9)}); selectNavigationItem('composer'); }
     else selectNavigationItem(value as DashboardWorkspaceId);
-  });
+  }, JSON.stringify([user.tenantId, user.id]), continuity.ready && semanticCapsReady);
   const moduleWidgets = WIDGETS.filter(widget => (widget.module === destination || widget.additionalModules?.some(module=>module===destination)) && canUseWidget(user,widget));
   const framedModule = destination !== 'composer' && destination !== 'profile';
 
@@ -4756,29 +4755,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
         <fieldset className="min-w-0 rounded-lg border border-emerald-500/15 bg-white px-3 py-3 dark:border-emerald-500/20 dark:bg-black/40 sm:col-span-2">
           <legend className="px-1 text-xs font-bold text-neutral-800 dark:text-emerald-50">{t('background.title')}</legend>
           <p className="mb-3 text-[11px] leading-4 text-neutral-500 dark:text-emerald-100/50">{t('background.description')}</p>
-          <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 lg:grid-cols-3" role="radiogroup" aria-label={t('background.title')}>
-            {backgroundPresets.map((preset) => {
-              const selected = backgroundPreset === preset.id;
-              return <button
-                key={preset.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={`${t(preset.labelKey as never)}. ${t(preset.descriptionKey as never)}${selected ? `. ${t('background.selected')}` : ''}`}
-                onClick={() => setBackgroundPreset(preset.id)}
-                className={cn(
-                  'stanza-interactive-control min-h-20 rounded-lg border border-transparent p-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-emerald-400',
-                  selected ? 'font-extrabold' : 'border-[var(--stanza-border-subtle)]',
-                )}
-              >
-                <span className="mb-2 flex h-7 overflow-hidden rounded border border-black/10" aria-hidden="true"><span className="flex-1" style={{ backgroundColor: preset.lightPreview }} /><span className="flex-1" style={{ backgroundColor: preset.darkPreview }} /></span>
-                <span className="flex items-center justify-between gap-2 text-xs font-bold"><span>{t(preset.labelKey as never)}</span>{selected && <CheckCircle2 className="h-4 w-4 text-[var(--stanza-accent-hover)]" aria-label={t('background.selected')} />}</span>
-                <span className="mt-1 block text-[10px] leading-4 text-[var(--stanza-text-muted)]">{t(preset.descriptionKey as never)}</span>
-              </button>;
-            })}
-            <button type="button" role="radio" aria-checked={backgroundPreset === 'custom'} onClick={() => setBackgroundPreset('custom')} className="stanza-interactive-control min-h-11 rounded-lg border border-[var(--stanza-border-subtle)] p-2 text-start text-xs font-bold">{t('background.custom')}</button>
-          </div>
-          {backgroundPreset === 'custom' && <CustomThemeEditor />}
+          <AppearancePresets />
         </fieldset>
         <div className="sm:col-span-2"><FontSizeControl /></div>
         <div className="sm:col-span-2"><AppearancePatternControls /></div>
@@ -4993,6 +4970,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 </div>
 
       <DashboardNavigation
+        searchCommands={commandPaletteCommands}
         items={navigationItems}
         moduleUsage={moduleUsage}
         onModuleNavigate={recordModuleNavigation}
@@ -5021,6 +4999,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       {showCommandPalette && (
         <Suspense fallback={null}>
           <CommandPalette
+            reportPreferenceKey={'stanza.reporting.timezone.'+user.tenantId+'.'+user.id}
             commands={commandPaletteCommands}
             recentCommandIds={recentCommandIds}
             currentContextId={activeCommandContext}
@@ -5314,6 +5293,8 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
             </div>
 
             <div className="divide-y divide-emerald-500/15">
+{isMobileNavigationLayout && PerformanceIsolationPanel && <Suspense fallback={null}><PerformanceIsolationPanel mobile value={performanceIsolation} onChange={updatePerformanceIsolation} onTransientChange={updateTransientPerformanceIsolation} activePreset={backgroundPreset} module={activeTab} settingsOpen={showControlCenter} lanyardMounted={Boolean(launcherLanyard)} /></Suspense>}
+
               {renderControlCenterAccount()}
               <ControlCenterAccordion
                 section="personalization"
@@ -7054,7 +7035,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
         onReady={setTutorialController}
         onHelpAction={handleTutorialHelpAction}
       />}
-      {PerformanceIsolationPanel && <Suspense fallback={null}><PerformanceIsolationPanel value={performanceIsolation} onChange={updatePerformanceIsolation} onTransientChange={updateTransientPerformanceIsolation} activePreset={backgroundPreset} module={activeTab} settingsOpen={showControlCenter} lanyardMounted={Boolean(launcherLanyard)} /></Suspense>}
+      {!isMobileNavigationLayout && PerformanceIsolationPanel && <Suspense fallback={null}><PerformanceIsolationPanel value={performanceIsolation} onChange={updatePerformanceIsolation} onTransientChange={updateTransientPerformanceIsolation} activePreset={backgroundPreset} module={activeTab} settingsOpen={showControlCenter} lanyardMounted={Boolean(launcherLanyard)} /></Suspense>}
     </div>
   );
 }

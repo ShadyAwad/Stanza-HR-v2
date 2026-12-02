@@ -10,12 +10,12 @@ try{
  const auth=await browser.newContext();
  const login=await auth.request.post(base+'/api/auth/login',{headers:{Origin:base},data:{email:process.env.BROWSER_ADMIN_EMAIL||'admin@stanza-demo.com',password:process.env.BROWSER_ADMIN_PASSWORD}});
  assert.equal(login.status(),200,'Normal cookie authentication');const user=(await login.json()).user,cookies=await auth.cookies();
- const key=`stanza.composer.v1:${encodeURIComponent(user.tenantId)}:${encodeURIComponent(user.id)}`;
+ const key=`stanza.composer.v3:${encodeURIComponent(user.tenantId)}:${encodeURIComponent(user.id)}`;
  for(const ar of [false,true]){
   const context=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block'});await context.addCookies(cookies);
   await context.addInitScript(({ar,key})=>{
    if(!localStorage.getItem('stanza.preferences.v1')){localStorage.setItem('stanza.preferences.v1',JSON.stringify({tutorialsAutoStart:false,lanyardEnabled:false}));localStorage.setItem('horizon-language',ar?'ar':'en');localStorage.setItem('stanza-demo-notice-seen','true');}
-   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:1,activeId:'my-workspace',surface:'auto',workspaces:[{id:'my-workspace',name:'Workspace 1',widgets:[]}]}));
+   if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({version:3,activeId:'my-workspace',surface:'auto',workspaces:[{id:'my-workspace',name:'Workspace 1',widgets:[]}]}));
   },{ar,key});
   const page=await context.newPage();page.setDefaultTimeout(15000);
   const errors:string[]=[],apiErrors:string[]=[];page.on('pageerror',(e:Error)=>errors.push(e.message));page.on('response',(r:any)=>{if(new URL(r.url()).pathname.startsWith('/api/')&&r.status()>=400)apiErrors.push(`${r.status()} ${new URL(r.url()).pathname}`);});
@@ -26,10 +26,17 @@ try{
   async function navigate(name:string){await page.locator('[data-tutorial-target="stanza-launcher"]').click();await page.locator('#stanza-navigation-panel .stanza-navigation-item').filter({hasText:name}).last().click();}
   const openComposer=async()=>{await navigate(text('Workspace Composer','منشئ مساحات العمل'));await composer.getByRole('tablist').waitFor();};
   async function manage(name:string){await composer.getByLabel(text('Manage workspace','إدارة مساحة العمل'),{exact:true}).click();await composer.locator('.composer-workspace-menu-content').getByRole('button',{name,exact:true}).click();}
-  async function add(widget:string){await customize();await composer.getByRole('button',{name:text('Add widgets','إضافة لوحات'),exact:true}).first().click();await page.locator('.composer-gallery-card').filter({has:page.getByRole('heading',{name:widget,exact:true})}).getByRole('button').click();await composer.locator('.composer-widget').last().waitFor();}
+  async function add(widget:string){await customize();await composer.getByRole('button',{name:text('Add components','إضافة مكونات'),exact:true}).first().click();await page.locator('.composer-gallery-card').filter({has:page.getByRole('heading',{name:widget,exact:true})}).getByRole('button').click();await composer.locator('.composer-widget').last().waitFor();}
+  async function create(){
+   await composer.getByRole('button',{name:text('New workspace','مساحة جديدة'),exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:text('New workspace','مساحة عمل جديدة'),exact:true});
+   const name=text('Workspace ','مساحة العمل ')+((await saved()).workspaces.length+1);
+   await dialog.getByLabel(text('Name','الاسم'),{exact:true}).fill(name);
+   await dialog.getByRole('button',{name:text('Create workspace','إنشاء مساحة العمل'),exact:true}).click();
+  }
   async function customize(){const button=composer.getByRole('button',{name:text('Customize','تخصيص المساحة'),exact:true});if(await button.count())await button.click();}
   await page.goto(base);await page.locator('[data-tutorial-target="stanza-launcher"]').waitFor();await openComposer();await composer.locator('.composer-empty').waitFor();
-  await measure('create',()=>composer.getByRole('button',{name:text('New workspace','مساحة جديدة'),exact:true}).click());
+  await measure('create',()=>create());
   let state=await saved(),second=state.activeId;assert.equal(state.workspaces.length,2);assert.equal(state.workspaces[1].widgets.length,0);assert.equal(await composer.getByRole('tab',{selected:true}).textContent(),text('Workspace 2','مساحة العمل 2'));
   await composer.getByRole('tab',{name:'Workspace 1',exact:true}).click();
   await measure('switch',async()=>{await composer.getByRole('tab',{name:text('Workspace 2','مساحة العمل 2'),exact:true}).click();await page.waitForFunction(({key,second})=>JSON.parse(localStorage.getItem(key)!).activeId===second,{key,second});});
@@ -41,7 +48,7 @@ try{
   await composer.getByLabel(text('Manage workspace','إدارة مساحة العمل'),{exact:true}).click();await page.keyboard.press('Escape');assert.equal(await composer.locator('.composer-workspace-menu').getAttribute('open'),null);
   await manage(text('Rename','إعادة تسمية'));await page.getByLabel(text('Name','الاسم'),{exact:true}).fill('Canceled');await page.keyboard.press('Escape');assert.notEqual((await saved()).workspaces[1].name,'Canceled');
   await manage(text('Rename','إعادة تسمية'));const input=page.getByLabel(text('Name','الاسم'),{exact:true});await input.fill('   ');assert(await page.getByRole('button',{name:text('Save','حفظ'),exact:true}).isDisabled());await input.fill('  الفريق اليومي  ');await input.press('Enter');assert.equal((await saved()).workspaces[1].name,'الفريق اليومي');
-  await measure('create',()=>composer.getByRole('button',{name:text('New workspace','مساحة جديدة'),exact:true}).click());
+  await measure('create',()=>create());
   const third=(await saved()).activeId;assert.equal((await saved()).workspaces.length,3);assert.equal((await saved()).workspaces.find((w:any)=>w.id===third).widgets.length,0);
   await composer.getByRole('tab',{name:'الفريق اليومي',exact:true}).click();
   await manage(text('Move earlier','نقل إلى البداية'));assert.equal((await saved()).workspaces[0].id,second);await page.reload();await page.locator('[data-tutorial-target="stanza-launcher"]').waitFor();await openComposer();assert.equal((await saved()).workspaces[0].id,second);
@@ -56,7 +63,7 @@ try{
   await page.reload();await page.locator('[data-tutorial-target="stanza-launcher"]').waitFor();await openComposer();await composer.locator('.composer-empty').waitFor();
   assert.equal((await saved()).activeId,second);assert.equal((await saved()).workspaces.find((w:any)=>w.id===second).widgets.length,0);
   // Picker search/domain state must not make a newly empty workspace look unavailable.
-  await customize();await composer.getByRole('button',{name:text('Add widgets','إضافة لوحات'),exact:true}).first().click();
+  await customize();await composer.getByRole('button',{name:text('Add components','إضافة مكونات'),exact:true}).first().click();
   await page.locator('.composer-dialog input').fill('no such widget');await page.locator('.composer-gallery-filters select').selectOption('Hiring');await page.keyboard.press('Escape');
   await composer.locator('.composer-empty').getByRole('button').click();assert.equal(await page.locator('.composer-dialog input').inputValue(),'');assert.equal(await page.locator('.composer-gallery-filters select').inputValue(),'');assert(await page.locator('.composer-library button').count());await page.keyboard.press('Escape');
   // Cross-module defaults and explicit destination are verified with real modules.
@@ -73,9 +80,9 @@ try{
   for(const [mode,en,arabic] of [['auto','Auto','تلقائي'],['solid','Solid','مصمت'],['transparent','Transparent','شفاف'],['glass','Glass','زجاجي']]){
    await page.locator('.composer-dialog').getByRole('button',{name:text('Panel surface','سطح اللوحات'),exact:true}).click();
    assert(await page.locator('.composer-dialog [role=menu]').evaluate((e:HTMLElement)=>{const b=e.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth;}));
-   await page.getByRole('menuitemradio',{name:text(en,arabic),exact:true}).click();assert.equal((await saved()).workspaces.find((w:any)=>w.id===second).widgets[0].surfaceOverride,mode);
+   await page.getByRole('menuitemradio',{name:text(en,arabic),exact:true}).click();assert.equal((await saved()).workspaces.find((w:any)=>w.id===second).widgets[0].surfaceOverride,original.surfaceOverride,'Surface stays staged until Save');
   }
-  await page.locator('.composer-dialog').getByLabel(text('Workflow color','لون سير العمل'),{exact:true}).selectOption('purple');await page.locator('.composer-dialog').getByRole('button',{name:text('Close','إغلاق'),exact:true}).click();
+  await page.locator('.composer-dialog').getByLabel(text('Accent','لون التمييز'),{exact:true}).selectOption('purple');await page.locator('.composer-dialog').getByRole('button',{name:text('Save changes','حفظ التغييرات'),exact:true}).click();
   assert.equal((await saved()).workspaces.find((w:any)=>w.id===second).widgets[0].surfaceOverride,'glass');assert.equal((await saved()).workspaces.find((w:any)=>w.id===second).widgets[0].accent,'purple');
   await card.locator('.composer-widget-menu summary').click();
   await measure('restore',async()=>{await card.getByRole('button',{name:new RegExp('^'+text('Restore','استعادة'))}).click();await card.locator('.composer-widget-body').waitFor();});
@@ -102,7 +109,7 @@ try{
   }
   await page.setViewportSize({width:1440,height:1000});await card.scrollIntoViewIfNeeded();await card.screenshot({path:process.env.TEMP+`/stanza-composer-widget-${ar?'ar':'en'}.png`});
   // Many and long names fit the bounded strip; active tab stays within view.
-  for(let i=0;i<7;i++)await composer.getByRole('button',{name:text('New workspace','مساحة جديدة'),exact:true}).click();
+  for(let i=0;i<7;i++)await create();
   await manage(text('Rename','إعادة تسمية'));await page.getByLabel(text('Name','الاسم'),{exact:true}).fill('مساحة عمل طويلة للفريق ومتابعة الأعمال اليومية المشتركة');await page.keyboard.press('Enter');
   assert.equal((await saved()).workspaces.length,10);assert(await composer.getByRole('button',{name:text('New workspace','مساحة جديدة'),exact:true}).isDisabled());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.waitForFunction(()=>{const e=document.querySelector('.composer [role=tab][aria-selected=true]');if(!e)return false;const a=e.getBoundingClientRect(),b=e.parentElement!.getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1;});
   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await composer.locator('.composer-panel').evaluate((e:HTMLElement)=>getComputedStyle(e).animationName),'none');

@@ -1,0 +1,16 @@
+.stanza-theme-presets{display:grid;gap:1rem;min-width:0;overflow-wrap:anywhere}
+.stanza-theme-presets h3{font-weight:700;font-size:.875rem}
+.theme-preset-grid{display:grid;gap:.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.theme-preset-card{min-width:0;text-align:start;border:1px solid var(--stanza-border-subtle);border-radius:.5rem;padding:.625rem;font-size:.75rem;font-weight:600}
+.theme-preset-card[aria-checked=true],.theme-custom-select[aria-pressed=true]{background:var(--stanza-accent-muted);border-color:var(--stanza-accent)}
+.theme-preset-card small{display:block;margin-top:.25rem;color:var(--stanza-text-secondary);font-weight:400;font-size:.65rem;line-height:1.5}
+.theme-preset-swatch{display:flex;height:1.5rem;border-radius:.25rem;overflow:hidden;margin-bottom:.5rem;border:1px solid var(--stanza-border-subtle)}
+.theme-preset-swatch span{flex:1}.theme-presets-heading{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center}
+.theme-preset-action{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:.5rem .75rem;border:1px solid var(--stanza-border-default);border-radius:.5rem;font-size:.75rem;justify-self:start}
+.theme-preset-action svg,.theme-preset-icon svg{width:1rem;height:1rem;flex:none}.theme-custom-list{display:grid;gap:.5rem}
+.theme-custom-row{display:flex;align-items:center;gap:.25rem;min-width:0}.theme-custom-select{display:flex;align-items:center;gap:.5rem;flex:1;min-width:0;min-height:2.75rem;padding:.5rem;text-align:start;border:1px solid var(--stanza-border-subtle);border-radius:.5rem;font-size:.75rem}.theme-custom-select>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.theme-custom-dot{height:.875rem;width:.875rem;flex:none;border-radius:50%;border:1px solid var(--stanza-border-default)}.theme-active-label{flex:none;margin-inline-start:auto}.theme-active-label svg{width:1rem;height:1rem}
+.theme-preset-icon{display:grid;place-items:center;flex:none;width:2.25rem;height:2.75rem;border-radius:.5rem}.theme-preset-name{display:grid;gap:.375rem;font-size:.75rem}.theme-preset-name input{min-width:0;width:100%;min-height:2.75rem;border:1px solid var(--stanza-border-default);border-radius:.5rem;padding:.5rem}
+.stanza-theme-presets :is(button,input,summary):focus-visible{outline:2px solid var(--stanza-focus-ring);outline-offset:2px}
+@media(min-width:640px){.theme-preset-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:359px){.theme-preset-grid{grid-template-columns:minmax(0,1fr)}}

@@ -1,0 +1,116 @@
+[
+  {
+    "name": "describe_report",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "enum": [
+            "attendance_summary",
+            "team_roster",
+            "leave_summary"
+          ]
+        }
+      },
+      "required": [
+        "reportId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_report_result",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "maxLength": 36
+        }
+      },
+      "required": [
+        "handle"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_report_types",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "run_report",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "enum": [
+            "attendance_summary",
+            "team_roster",
+            "leave_summary"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "to": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "timezone": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "self",
+                "team",
+                "company"
+              ]
+            },
+            "status": {
+              "enum": [
+                "approved",
+                "pending",
+                "rejected"
+              ]
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "timezone"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "reportId",
+        "parameters"
+      ],
+      "additionalProperties": false
+    }
+  }
+]
