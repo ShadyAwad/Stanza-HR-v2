@@ -15,6 +15,8 @@ import { registerCommunicationsRoutes } from './src/server/communications/commun
 import { registerFlexibleAttendanceRoutes } from './src/server/attendance/flexible-attendance-routes';
 import { config as loadDotenv } from 'dotenv';
 import express from 'express';
+import {createServer as createHttpsServer} from 'node:https';
+import {readFileSync as readTlsFile} from 'node:fs';
 import {createServer as createHttpServer} from 'node:http';
 import compression from 'compression';
 import helmet from 'helmet';
@@ -3134,7 +3136,9 @@ registerCompanyFeedRoutes(app, {
     res.status(404).json({ success: false, code: 'API_ROUTE_NOT_FOUND', error: 'API route not found' });
   });
 
-  const httpServer=createHttpServer(app);
+  const localCert=process.env.STANZA_LOOPBACK_TLS_CERT,localKey=process.env.STANZA_LOOPBACK_TLS_KEY;
+  if(Boolean(localCert)!==Boolean(localKey))throw Error('Loopback TLS requires both certificate and key');
+  const httpServer=localCert&&localKey?createHttpsServer({cert:readTlsFile(localCert),key:readTlsFile(localKey)},app):createHttpServer(app);
   // === VITE DEV/PRODUCTION MIDDLEWARE ===
   if (process.env.NODE_ENV !== 'production' && !isLocalPreview()) {
     const {createServer:createViteServer}=await import('vite');
@@ -3180,7 +3184,7 @@ registerCompanyFeedRoutes(app, {
     });
   }
 
-  httpServer.listen(PORT, isLocalPreview() ? 'localhost' : '0.0.0.0', () => {
+  httpServer.listen(PORT, localCert?'127.0.0.1':isLocalPreview() ? 'localhost' : '0.0.0.0', () => {
     console.info(JSON.stringify({level:'info',operation:'http_listening',port:PORT}));
   });
   httpServer.on('error',(error:NodeJS.ErrnoException)=>{if(error.code==='EADDRINUSE')console.error(`[Stanza] Port ${PORT} is already in use. Stop the existing server or choose another PORT. No automatic port fallback is used.`);throw error;});

@@ -10,6 +10,8 @@ import path from 'node:path';
 import os from 'node:os';
 import {createServer} from 'node:net';
 loadDevelopmentEnvironment();
+const baseline=process.argv.includes('--report-baseline');
+const reporting=baseline||process.argv.includes('--report-verification')||process.argv.includes('--report-ai');
 const source=new URL(process.env.DATABASE_MIGRATION_URL);assert(['localhost','127.0.0.1'].includes(source.hostname));source.pathname='/postgres';
 const control=new Pool({connectionString:source.toString(),max:2});
 const tag=randomBytes(8).toString('hex'),adminRole='stanza_rehearsal_admin_'+tag,runtimeRole='stanza_rehearsal_runtime_'+tag;
@@ -20,7 +22,12 @@ async function run(args,env,expected=0,executable=process.execPath){const child=
 const ts=(script,env,args=[])=>run(['--import','tsx',script,...args],env);
 async function stop(child){if(child.exitCode!==null)return;const ended=once(child,'exit');child.kill();await ended;children.delete(child);}
 async function freePort(){const socket=createServer();socket.listen(0,'127.0.0.1');await once(socket,'listening');const port=socket.address().port;await new Promise(r=>socket.close(r));return port;}
-async function start(env,worker=false){const child=spawn(process.execPath,[worker?'dist/worker.cjs':'dist/server.cjs'],{env:{...env,NODE_ENV:'production',DATABASE_MIGRATION_URL:'',STANZA_RUNTIME_PROFILE:'production'},windowsHide:true,stdio:['ignore','pipe','pipe']});children.add(child);let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',data=>{logs+=data;process.stdout.write(data)});for(let i=0;i<100;i++){assert.equal(child.exitCode,null,'first boot exited');if(worker?logs.includes('Redis connection ready.'):await fetch(env.APP_BASE_URL+'/api/system/ready').then(r=>r.ok).catch(()=>false))return child;await new Promise(r=>setTimeout(r,150));}throw Error('First boot not ready');}
+async function ready(env){
+ if(!env.STANZA_LOOPBACK_TLS_CERT)return fetch(env.APP_BASE_URL+'/api/system/ready').then(r=>r.ok).catch(()=>false);
+ const {get}=await import('node:https');const ca=await readFile(env.STANZA_LOOPBACK_TLS_CERT);
+ return new Promise(resolve=>get(env.APP_BASE_URL+'/api/system/ready',{ca},r=>{r.resume();resolve(r.statusCode===200)}).on('error',()=>resolve(false)));
+}
+async function start(env,worker=false){const child=spawn(process.execPath,[worker?'dist/worker.cjs':'dist/server.cjs'],{env:{...env,NODE_ENV:'production',DATABASE_MIGRATION_URL:'',STANZA_RUNTIME_PROFILE:'production'},windowsHide:true,stdio:['ignore','pipe','pipe']});children.add(child);let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',data=>{logs+=data;process.stdout.write(data)});for(let i=0;i<100;i++){assert.equal(child.exitCode,null,'first boot exited');if(worker?logs.includes('Redis connection ready.'):await ready(env))return child;await new Promise(r=>setTimeout(r,150));}throw Error('First boot not ready');}
 try{
  const version=(await control.query('SELECT version() version')).rows[0].version;console.log('ENVIRONMENT',process.version,version);
  const available=(await control.query("SELECT name,default_version FROM pg_available_extensions WHERE name IN ('postgis','vector','uuid-ossp','btree_gist') ORDER BY name")).rows;assert.equal(available.length,4);console.log('AVAILABLE EXTENSIONS',available);
@@ -30,7 +37,7 @@ try{
  await control.query(`GRANT "${runtimeRole}" TO "${adminRole}"`);
  const redisUrl=new URL(process.env.REDIS_URL||'redis://127.0.0.1:6379');
  for(let db=15;db>=1;db--){const candidate=new Redis({...{host:redisUrl.hostname,port:Number(redisUrl.port||6379),password:redisUrl.password?decodeURIComponent(redisUrl.password):undefined},db,maxRetriesPerRequest:1});if(await candidate.dbsize()===0){redis=candidate;redisDb=db;redisUrl.pathname='/'+db;break;}candidate.disconnect();}assert(redis,'No empty task Redis logical database available');baseEnv.REDIS_URL=redisUrl.toString();await redis.set('stanza-rehearsal-owner',tag);console.log('REDIS task-owned logical DB',redisDb,'normal DB untouched');
- for(const round of ['first','acceptance']){
+ for(const round of (reporting?['acceptance']:['first','acceptance'])){
   const name='stanza_rehearsal_'+tag+'_'+round;assert.match(name,/^stanza_rehearsal_[a-f0-9]{16}_(first|acceptance)$/);
   await control.query(`CREATE DATABASE "${name}" OWNER "${adminRole}" TEMPLATE template0`);databases.push(name);
   const adminUrl=new URL(source);adminUrl.pathname='/'+name;adminUrl.username=adminRole;adminUrl.password=password;const runtimeUrl=new URL(adminUrl);runtimeUrl.username=runtimeRole;
@@ -42,14 +49,27 @@ try{
    await run(['-X','-v','ON_ERROR_STOP=1','-f','src/db/schema.sql'],{...env,PGHOST:adminUrl.hostname,PGPORT:adminUrl.port||'5432',PGUSER:adminRole,PGPASSWORD:password,PGDATABASE:name},0,process.env.PSQL_BINARY||'psql');console.log('PASS documented psql schema.sql bootstrap');
    await run(['dist/migrate.cjs'],env);await ts('scripts/setup-runtime-role.ts',env);await run(['dist/migrate.cjs'],env);
    console.log('PASS ordered migrations and full replay');await ts('scripts/seed-demo.ts',{...env,STANZA_DEMO_ENV:'true'});
-   await ts('scripts/local-embedding-prepare.ts',env);await ts('scripts/semantic-router-seed.ts',{...env,STANZA_ROUTER_SEED_SYSTEM:'true'});await ts('scripts/semantic-router-seed.ts',{...env,STANZA_ROUTER_SEED_SYSTEM:'true'});
+   if(!baseline){await ts('scripts/local-embedding-prepare.ts',env);await ts('scripts/semantic-router-seed.ts',{...env,STANZA_ROUTER_SEED_SYSTEM:'true'});await ts('scripts/semantic-router-seed.ts',{...env,STANZA_ROUTER_SEED_SYSTEM:'true'});
+   }
    const port=await freePort(),base='http://localhost:'+port;Object.assign(env,{PORT:String(port),APP_BASE_URL:base,WEBAUTHN_ORIGIN:base,WEBAUTHN_RP_ID:'localhost',BROWSER_BASE_URL:base,SMOKE_TEST_BASE_URL:base,SMOKE_TEST_EMAIL:'admin@stanza-demo.com',SMOKE_TEST_PASSWORD:demoPassword});
-   const web=await start(env);try{const worker=await start(env,true);try{await ts('scripts/fresh-database-smoke.ts',env);await ts('scripts/fresh-database-failure-test.ts',env);if(!process.argv.includes('--bootstrap-only'))await ts('scripts/business-scenarios-runner.mjs',env);}finally{await stop(worker);}}finally{await stop(web);}
+   if(reporting){
+    const cert=path.join(root,'local-cert.pem'),key=path.join(root,'local-key.pem');
+    await run(['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],env,0,process.env.OPENSSL_BINARY||'openssl');
+    const secureBase='https://127.0.0.1:'+port;
+    const tls={...env,APP_BASE_URL:secureBase,BROWSER_BASE_URL:secureBase,WEBAUTHN_ORIGIN:secureBase,WEBAUTHN_RP_ID:'127.0.0.1',STANZA_REPORT_CA:cert,NODE_EXTRA_CA_CERTS:cert,STANZA_LOOPBACK_TLS_CERT:cert,STANZA_LOOPBACK_TLS_KEY:key};
+    const suites=baseline?['report-mcp-test.mjs','reporting-integration-test.ts','report-language-browser-test.ts']:process.argv.includes('--report-ai')?['report-ai-demo.mjs']:['report-mcp-test.mjs','reporting-integration-test.ts','security-test.ts'];
+    for(const suite of suites){
+     const config=suite.endsWith('.mjs')?tls:env;
+     if(suite==='security-test.ts')await db.query("UPDATE employees SET role='hr_admin' WHERE email='admin@stanza-demo.com'");
+     const web=await start(config);
+     try{await ts('scripts/'+suite,{...config,SECURITY_TEST_BASE_URL:base,SECURITY_TEST_EMPLOYEE_EMAIL:'employee@stanza-demo.com',SECURITY_TEST_EMPLOYEE_PASSWORD:demoPassword})}finally{await stop(web)}
+    }
+   }else{const web=await start(env);try{const worker=await start(env,true);try{await ts('scripts/fresh-database-smoke.ts',env);await ts('scripts/fresh-database-failure-test.ts',env);if(!process.argv.includes('--bootstrap-only'))await ts('scripts/business-scenarios-runner.mjs',env);}finally{await stop(worker);}}finally{await stop(web);}}
    console.log('PASS',round,'complete supported first boot');
   }finally{await db.end();await privileged.end();}
   await control.query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=$1 AND pid<>pg_backend_pid()',[name]);await control.query(`DROP DATABASE "${name}"`);databases.splice(databases.indexOf(name),1);console.log('PASS',round,'database destroyed');
  }
- if(!process.argv.includes('--bootstrap-only')){
+ if(!reporting&&!process.argv.includes('--bootstrap-only')){
   const runtimeControl=new URL(source);runtimeControl.username=runtimeRole;runtimeControl.password=password;
   await ts('scripts/migration-test.ts',{...baseEnv,DATABASE_URL:runtimeControl.toString(),DATABASE_MIGRATION_URL:source.toString(),TEST_DATABASE_ALLOWLIST:'postgres',DEMO_DATABASE_ALLOWLIST:'postgres'},['--with-integration']);
   console.log('PASS supported populated legacy/runtime-role upgrade and existing integration validation');
