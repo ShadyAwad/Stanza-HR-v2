@@ -17,3 +17,23 @@ security-audit
 *.dump
 *.sqlite*
 *.tmp.*
+
+# Private tooling, credentials, browser artifacts and backup archives
+.aws/
+.ssh/
+.codex/
+.agents/
+**/.aistudio/
+playwright-report/
+test-results/
+backups/
+*.pfx
+*.p12
+*.sql.gz
+*.sql.zip
+*.sql.bak
+*.dump.gz
+*.tar
+*.tar.gz
+*.tgz
+*.7z
