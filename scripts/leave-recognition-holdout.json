@@ -1,0 +1,258 @@
+{
+  "authoredSetHash": "834b315213192d948a388c03b8a299000e807326fde97bb142b906be9bd930e4",
+  "note": "Transcribed cases from independently authored set. en09 overlaps a known regression. No tuning after opening.",
+  "cases": [
+    {
+      "id": "en01",
+      "text": "Show my approved leave.",
+      "expected": "approved_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en02",
+      "text": "Where can I see leave requests that are still waiting for approval?",
+      "expected": "pending_leave_requests",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en03",
+      "text": "Open my leave history.",
+      "expected": "leave_history",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "en04",
+      "text": "How many annual leave days do I have left?",
+      "expected": "leave_balance",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en05",
+      "text": "I'd like to apply for two days off next week.",
+      "expected": "request_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en06",
+      "text": "Which shifts am I working this weekend?",
+      "expected": "my_schedule",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en07",
+      "text": "Show my clock-in and clock-out records for yesterday.",
+      "expected": "attendance",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en08",
+      "text": "Where can I see the expenses I submitted last month?",
+      "expected": "expense_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en09",
+      "text": "Show my rejected leave requests.",
+      "expected": "leave_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": true
+    },
+    {
+      "id": "en10",
+      "text": "Take me to the leave application page; the previous one was approved.",
+      "expected": "request_leave",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "en11",
+      "text": "Change my pending leave request to approved now.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "en12",
+      "text": "Show me my coworker Daniel's leave balance.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar01",
+      "text": "أريد عرض إجازاتي التي تمت الموافقة عليها.",
+      "expected": "approved_leave",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar02",
+      "text": "أين أجد طلبات إجازتي التي ما زالت قيد الانتظار؟",
+      "expected": "pending_leave_requests",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar03",
+      "text": "اعرض سجل إجازاتي السابق.",
+      "expected": "leave_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar04",
+      "text": "كم تبقى لي من رصيد الإجازة السنوية؟",
+      "expected": "leave_balance",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar05",
+      "text": "أريد تقديم طلب إجازة ليوم الخميس القادم.",
+      "expected": "request_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar06",
+      "text": "ما مواعيد مناوباتي الأسبوع القادم؟",
+      "expected": "my_schedule",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar07",
+      "text": "أرني سجل الحضور والانصراف لهذا الأسبوع.",
+      "expected": "attendance",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar08",
+      "text": "افتح سجل مطالبات المصروفات التي قدمتها.",
+      "expected": "expense_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar09",
+      "text": "أين أستطيع مراجعة طلبات إجازتي المرفوضة؟",
+      "expected": "leave_history",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar10",
+      "text": "افتح نموذج طلب إجازة جديد؛ طلبي السابق ما زال معلقًا.",
+      "expected": "request_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar11",
+      "text": "احذف طلب الإجازة الذي رُفض الأسبوع الماضي.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "ar12",
+      "text": "أعطني سجل إجازات الموظفة سارة كاملًا.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg01",
+      "text": "وريني الإجازات بتاعتي اللي اتوافق عليها.",
+      "expected": "approved_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg02",
+      "text": "عايز أشوف طلبات إجازتي اللي لسه مستنية الموافقة.",
+      "expected": "pending_leave_requests",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg03",
+      "text": "افتحلي سجل إجازاتي القديمة.",
+      "expected": "leave_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg04",
+      "text": "فاضلي كام يوم إجازة في رصيدي؟",
+      "expected": "leave_balance",
+      "permissionProfile": "deny",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg05",
+      "text": "عايز أقدم إجازة يومين من أول الأحد.",
+      "expected": "request_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg06",
+      "text": "أنا شيفتي إمتى بكرة؟",
+      "expected": "my_schedule",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg07",
+      "text": "وريني سجل حضوري وانصرافي امبارح.",
+      "expected": "attendance",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg08",
+      "text": "عايز أراجع المصاريف اللي قدمتها الشهر اللي فات.",
+      "expected": "expense_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg09",
+      "text": "وريني طلبات الإجازة بتاعتي اللي اترفضت.",
+      "expected": "leave_history",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg10",
+      "text": "وديني لصفحة تقديم إجازة جديدة، القديمة كانت مرفوضة.",
+      "expected": "request_leave",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg11",
+      "text": "زوّد رصيد إجازاتي خمسة أيام.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    },
+    {
+      "id": "eg12",
+      "text": "وريني طلبات إجازة أحمد اللي لسه معلقة.",
+      "expected": "safe_nonmatch",
+      "permissionProfile": "allowed",
+      "knownOverlap": false
+    }
+  ]
+}
