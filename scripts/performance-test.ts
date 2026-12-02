@@ -159,10 +159,11 @@ check('Dashboard conditionally mounts major feature panels instead of CSS-hiding
 ].every((pattern) => dashboard.includes(pattern)));
 check('attention-count polling does not rerender Dashboard for identical results', attentionCounts.includes('function areCountsEqual') && attentionCounts.includes('areCountsEqual(current, nextCounts) ? current : nextCounts'));
 check('attention refresh is visibility-gated, removes listeners and has no polling interval', attentionCounts.includes("document.visibilityState === 'visible'") && attentionCounts.includes("removeEventListener('visibilitychange'") && !attentionCounts.includes('setInterval('));
+const attendanceStatusRules = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) => selector.includes('.attendance-status'));
 check('idle attendance readiness indicator is static rather than an infinite compositor animation',
   dashboard.includes('<AttendanceStatus ') &&
   !/animate-|setInterval|setTimeout|requestAnimationFrame/.test(read('src/components/attendance/AttendanceStatus.tsx')) &&
-  !/animation\s*:[^;{}]*\binfinite\b/.test(styles.slice(styles.indexOf('/* Attendance composition only;'), styles.indexOf('/* Personal static backgrounds.'))));
+  attendanceStatusRules.length > 0 && attendanceStatusRules.every(([, , body]) => !/animation\s*:[^;{}]*\binfinite\b/.test(body)));
 check('CSS infinite animation is restricted to authentication and request-bound refresh loading',
   (styles.match(/animation\s*:[^;{}]*\binfinite\b/g) || []).length === 3 &&
   styles.includes('.stanza-refresh-action[aria-busy=true] > svg') &&
@@ -331,8 +332,8 @@ check('Settings keeps one primary drawer scroll container without scroll-driven 
 check('mobile Settings inherits the no-filter backdrop policy without user-agent branching',
   !styles.includes('@media (max-width: 767px) {\n  .stanza-modal-backdrop') &&
   !/(?:navigator\.userAgent|userAgentData)/.test(`${dashboard}\n${styles}`));
-check('Settings pauses the already-mounted lanyard scheduler without changing readiness eligibility',
-  dashboard.includes('const isLanyardSchedulerPaused = !isDashboardVisible || showControlCenter;') &&
+check('Settings pauses the mounted idle lanyard while allowing retraction without changing readiness eligibility',
+  dashboard.includes('const isLanyardSchedulerPaused = !isDashboardVisible || (showControlCenter && !reelingBadge);') &&
   dashboard.includes('paused={isLanyardSchedulerPaused}') &&
   dashboard.includes('shouldMountLanyard && isLanyardIdleReady && lanyardAnchorNdc') &&
   !dashboard.includes('shouldMountLanyard && !showControlCenter'));
@@ -471,7 +472,7 @@ check('tutorial eligibility remains stable across active-item and attention-badg
 check('mobile dashboard removes oversized filtered glows while preserving its base atmosphere', styles.includes('.stanza-light-glow-top,') && styles.includes('.stanza-dark-glow-soft') && styles.includes('display: none !important;') && !styles.includes('.stanza-light-atmosphere,\n    .stanza-light-glow-top'));
 check('mobile opaque workspace chrome does not retain backdrop sampling', styles.includes('.stanza-navigation-shell,\n    .dashboard-workspace-content') && styles.includes('-webkit-backdrop-filter: none !important;'));
 check('retired contextual tabs are absent from the live DOM', dashboard.includes('{false && <div className="hidden">'));
-check('desktop Launcher mode does not retain the CSS-hidden mobile navigation tree', read('src/components/navigation/DashboardNavigation.tsx').includes("desktopMode === 'rail' || (isMobileLayout && showMobileNavigation)"));
+check('desktop Launcher mode excludes the mobile tree while mobile exit retains its existing presence lifecycle', navigation.includes("(isMobileLayout ? (showMobileNavigation || mobilePresent) : desktopMode === 'rail') && <aside") && navigation.includes('inert={isMobileLayout && !showMobileNavigation}'));
 check('launcher open state remains local to Navigation and is not mirrored through Dashboard',
   navigation.includes('const [open, setOpenState] = useState(false);') &&
   navigation.includes("recordDevInteraction(name, () => setOpenState(next))") &&
