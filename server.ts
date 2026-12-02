@@ -1646,7 +1646,8 @@ registerHiringDepthRoutes(app,{standardAuth:demoAuth,mutationGuard:isSameOriginS
           FROM tenant_roles
           WHERE tenant_roles.tenant_id = $1
             AND tenant_roles.system_key = $3
-          ON CONFLICT (tenant_id, employee_id, role_id) DO NOTHING
+          ON CONFLICT (tenant_id, employee_id, role_id, scope_type, scope_target_key)
+            WHERE revoked_at IS NULL DO NOTHING
         `,
         [tenant.id, employee.id, employee.role],
       );
