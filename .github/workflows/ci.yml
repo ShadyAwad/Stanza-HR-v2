@@ -35,4 +35,23 @@ jobs:
           node --import tsx --test scripts/report-dates-test.mjs scripts/report-descriptors-test.mjs scripts/verified-answer-test.mjs scripts/report-continuation-test.mjs scripts/report-planner-decisions-test.mjs scripts/report-client-conversations-test.mjs
           node --import tsx scripts/theme-presets-test.ts
           node --import tsx scripts/portfolio-deployment-test.ts
-          node --test scripts/release-packaging-test.mjs
+          node --test scripts/release-packaging-test.mjs scripts/cross-spawn-regression-test.mjs scripts/installer-tar-compatibility-test.mjs
+
+  windows-cross-spawn:
+    name: Windows argument-handling regression
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Require a real Windows runner
+        run: node -e "require('node:assert/strict').equal(process.platform, 'win32')"
+      - name: Run all four cross-spawn regressions, including Windows batch cases
+        run: node --test scripts/cross-spawn-regression-test.mjs
