@@ -1,3 +1,4 @@
+import {enforcePortfolioDeploymentBoundary} from './src/server/auth/portfolio-deployment-boundary';
 import {enforcePublicDemoBoundary,protectedDemoIdentity} from './src/server/auth/public-demo-boundary';
 import {registerHiringDepthRoutes} from './src/server/hiring/hiring-depth-routes';
 import {registerAtsRoutes} from './src/server/hiring/ats-routes';
@@ -1312,6 +1313,7 @@ async function startServer() {
         }
       : false,
   }));
+  app.use(enforcePortfolioDeploymentBoundary);
   app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
   app.use((req, res, next) => {
     const origin = req.header('origin');

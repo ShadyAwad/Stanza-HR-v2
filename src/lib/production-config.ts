@@ -1,5 +1,7 @@
+import {validatePortfolioDeployment} from './portfolio-deployment';
 import path from 'node:path';
 export function validateProductionConfig(env: NodeJS.ProcessEnv = process.env) {
+    validatePortfolioDeployment(env);
     if (env.NODE_ENV !== 'production')
         return;
     const errors: string[] = [];

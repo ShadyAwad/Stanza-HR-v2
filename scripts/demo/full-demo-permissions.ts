@@ -1,9 +1,6 @@
 /** Deliberate tenant-product allowlist. New registry entries require review here. */
 export const fullDemoPermissions = [
   "semantic.view_analytics",
-  "semantic.review_candidates",
-  "semantic.manage_examples",
-  "semantic.manage_privacy",
   "hiring.manage_jobs",
   "hiring.schedule_interviews",
   "hiring.evaluate",
