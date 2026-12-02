@@ -1,10 +1,12 @@
+import {useAttendanceBoundary} from '../../hooks/useAttendanceBoundary';
 import {RefreshButton} from '../ui/RefreshButton';
 import {formatAttendanceDuration} from '../../lib/attendance-duration';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch, apiFetchShared, apiUrl } from '../../lib/api';
 import { readApiJson } from '../../lib/api-response';
 import { useLanguage } from '../../lib/LanguageContext';
 
+type ScheduledBreak={startTime:string;endTime:string;state:string;attendanceLinked:boolean};
 type Mode = 'required' | 'optional' | 'disabled';
 type BreakPolicy = { id?: string; name: string; duration_minutes: number; maximum_uses: number | null; requires_approval: boolean; paid: boolean; active: boolean };
 type Policy = { attendanceLocationMode: Mode; allowUnfiledBreaks: boolean; allowCustomBreaks: boolean; canManage: boolean; breakPolicies: BreakPolicy[] };
@@ -16,14 +18,15 @@ async function api(path: string, body?: unknown, method = 'POST') {
   catch { throw new Error('Unable to reach the attendance service. Check your connection and try again.'); }
   return readApiJson(res);
 }
-export function AttendanceWorkspace({ attendance, employeeId, hasShift, canRequest, canTeam, offline, onPolicy, onBreakState, refreshKey, onChange }: {
-  attendance:any; refreshKey:number; onChange:()=>void; employeeId:string; hasShift:boolean; canRequest:boolean; canTeam:boolean; offline:boolean; onPolicy:(mode:Mode)=>void; onBreakState:(active:boolean)=>void;
+export function AttendanceWorkspace({ attendance, employeeId, hasShift, canRequest, canTeam, canClock, offline, onPolicy, onBreakState, refreshKey, onChange }: {
+  attendance:any; refreshKey:number; onChange:()=>void; employeeId:string; hasShift:boolean; canRequest:boolean; canTeam:boolean; canClock:boolean; offline:boolean; onPolicy:(mode:Mode)=>void; onBreakState:(active:boolean)=>void;
 }) {
   const {isRtl}=useLanguage(); const text=(en:string,ar:string)=>isRtl?ar:en;
   const statusText=(v:string)=>({pending:text('Pending','معلقة'),approved:text('Approved','معتمدة'),rejected:text('Rejected','مرفوضة'),cancelled:text('Cancelled','ملغاة'),verified:text('Verified','معتمد'),outside:text('Outside','خارج النطاق'),unavailable:text('Unavailable','غير متاح'),disabled:text('Disabled','معطل')}[v]||v);
   const [refreshing,setRefreshing]=useState(false);
   const [policy,setPolicy]=useState<Policy|null>(null),[draft,setDraft]=useState<Policy|null>(null);
   const [breaks,setBreaks]=useState<any[]>([]),[requests,setRequests]=useState<any[]>([]),[team,setTeam]=useState(false);
+  const [schedule,setSchedule]=useState<{employeeId:string;breaks:ScheduledBreak[];serverNow?:string;nextChangeAt?:string;receivedAt?:number}>({employeeId,breaks:[]});
   const [departures,setDepartures]=useState<any[]>([]);
   const [requestedStart,setRequestedStart]=useState('');
   const [selection,setSelection]=useState(''),[duration,setDuration]=useState(15),[reason,setReason]=useState('');
@@ -32,14 +35,19 @@ export function AttendanceWorkspace({ attendance, employeeId, hasShift, canReque
   const [history,setHistory]=useState<any[]|null>(null),[hasMore,setHasMore]=useState(false),[page,setPage]=useState(0),[location,setLocation]=useState('');
   const [from,setFrom]=useState(new Date(Date.now()-30*86400000).toISOString().slice(0,10)),[to,setTo]=useState(new Date().toISOString().slice(0,10));
   const [employeeFilter,setEmployeeFilter]=useState(''),[state,setState]=useState(''),[exceptions,setExceptions]=useState(false);
+  const scheduleOwner=useRef(employeeId);scheduleOwner.current=employeeId;
   const load=useCallback(async()=>{
     setRefreshing(true);
     try { const [p,b,d]=await Promise.all([api('/api/attendance/policy'),api('/api/attendance/breaks?team='+canTeam),api('/api/attendance/early-leave')]);
-      setDepartures(d.requests);
+      if(scheduleOwner.current!==employeeId)return;
+      setDepartures(d.requests);setSchedule({employeeId,breaks:b.scheduledBreaks??[],serverNow:b.scheduledServerNow,nextChangeAt:b.scheduledNextChangeAt,receivedAt:Date.now()});
       setPolicy(p);onPolicy(p.attendanceLocationMode);setBreaks(b.breaks);setRequests(b.requests);setNow(Date.now());setError('');
     } catch(e) {setError((e as Error).message);} finally {setRefreshing(false);}
-  },[canTeam,onPolicy]);
+  },[canTeam,onPolicy,employeeId]);
   useEffect(()=>{void load();},[load,hasShift,refreshKey]);
+  const scheduledBreaks=schedule.employeeId===employeeId?schedule.breaks:[];
+  const preview=scheduledBreaks.some(b=>!b.attendanceLinked);
+  useAttendanceBoundary(preview?schedule.serverNow:undefined,preview?schedule.nextChangeAt:undefined,onChange,employeeId,schedule.receivedAt);
   const own=breaks.filter(b=>b.employee_id===employeeId),active=own.find(b=>!b.ended_at),unresolved=own.filter(b=>b.ended_at&&b.exception_status==='unresolved');
   useEffect(()=>{onBreakState(Boolean(active));},[active?.id,onBreakState]);
   useEffect(()=>{
@@ -61,8 +69,19 @@ export function AttendanceWorkspace({ attendance, employeeId, hasShift, canReque
       <div className="my-3 flex gap-2"><button className={button} aria-pressed={!team} onClick={()=>setTeam(false)}>{text('My break','استراحتي')}</button>{canTeam&&<button className={button} aria-pressed={team} onClick={()=>setTeam(true)}>{text('Team queue','استراحات الفريق')}</button>}</div>
       {!team ? <>
         <p className="mb-3 text-sm font-bold" role="status">{active?text('On break','في استراحة'):hasShift?text('Clocked in','تم تسجيل الحضور'):text('Clocked out','تم تسجيل الانصراف')}{active&&` · ${elapsed(active)} ${text('min elapsed','دقيقة منقضية')}${active.planned_minutes?` · ${Math.max(0,active.planned_minutes-elapsed(active))} ${text('min remaining','دقيقة متبقية')}`:''}`}</p>
-        {attendance?.plannedBreaks?.length>0&&<div className="attendance-planned"><h4 className="text-sm font-bold">{text('Planned breaks','الاستراحات المجدولة')}</h4><ul>{attendance.plannedBreaks.map((b:any)=><li key={b.startTime}><bdi>{new Date(b.startTime).toLocaleTimeString(isRtl?'ar':'en',{hour:'numeric',minute:'2-digit'})} – {new Date(b.endTime).toLocaleTimeString(isRtl?'ar':'en',{hour:'numeric',minute:'2-digit'})}</bdi><span>{({upcoming:text('Upcoming','قادمة'),due:text('Due now','حان موعدها'),active:text('On break','في استراحة'),completed:text('Completed','مكتملة'),missed:text('Missed','فات موعدها'),outside_authorized_shift:text('After approved departure','بعد موعد الانصراف المعتمد')} as Record<string,string>)[b.state]}</span></li>)}</ul></div>}
-        {active&&hasShift&&<button className={button} disabled={busy||offline} onClick={()=>void run(()=>api('/api/attendance/breaks/resume',{}))}>{text('End break','إنهاء الاستراحة')}</button>}
+        <div className="attendance-planned" role="region" aria-label={text('My scheduled breaks','استراحاتي المجدولة')}>
+          <h4 className="text-sm font-bold">{text('My scheduled breaks','استراحاتي المجدولة')}</h4>
+          <p className="attendance-muted mt-1 text-xs">{text('Assigned shift schedule — separate from break requests and recorded breaks.','جدول الوردية المعيّن — منفصل عن طلبات الاستراحة والاستراحات المسجّلة.')}</p>
+          {(!schedule.receivedAt||schedule.employeeId!==employeeId)?<p role="status" className="mt-2 text-sm">{error?text('Scheduled breaks could not be loaded. Use Refresh to try again.','تعذر تحميل الاستراحات المجدولة. استخدم تحديث للمحاولة مجدداً.'):text('Loading scheduled breaks…','جار تحميل الاستراحات المجدولة…')}</p>:!scheduledBreaks.length?<p className="mt-2 text-sm">{text('No scheduled breaks for your current or next assigned shift in the next 24 hours.','لا توجد استراحات مجدولة لورديتك الحالية أو التالية خلال الـ٢٤ ساعة القادمة.')}</p>:<>
+          {!hasShift&&<p className="mt-2 text-xs">{text('Clock in to your assigned shift before starting a scheduled break.','سجّل حضورك لورديتك المعيّنة قبل بدء استراحة مجدولة.')}</p>}
+          {hasShift&&preview&&<p className="mt-2 text-xs">{text('This schedule is not linked to your active attendance record. Scheduled break actions are unavailable for this record.','هذا الجدول غير مرتبط بسجل حضورك النشط. إجراءات الاستراحة المجدولة غير متاحة لهذا السجل.')}</p>}
+          <ul>{scheduledBreaks.map(b=><li key={b.startTime}>
+            <div className="min-w-0"><bdi>{new Date(b.startTime).toLocaleString(isRtl?'ar':'en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} – {new Date(b.endTime).toLocaleString(isRtl?'ar':'en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</bdi><p className="mt-1 text-xs">{formatAttendanceDuration(Math.round((Date.parse(b.endTime)-Date.parse(b.startTime))/1000),isRtl?'ar':'en')}</p></div>
+            <span>{({upcoming:text('Upcoming','قادمة'),due:text('Due now','حان موعدها'),active:text('On break','في استراحة'),completed:text('Completed','مكتملة'),missed:text('Missed','فات موعدها'),outside_authorized_shift:text('After approved departure','بعد موعد الانصراف المعتمد')} as Record<string,string>)[b.state]??b.state}</span>
+            {b.attendanceLinked&&b.state==='due'&&hasShift&&!active&&<button type="button" className={button} disabled={busy||offline||!canClock} onClick={()=>void run(()=>api('/api/attendance/breaks/start',{plannedStartTime:b.startTime}))}>{text('Start break','بدء الاستراحة')}</button>}
+          </li>)}</ul></>}
+        </div>
+        {active&&hasShift&&<button className={button} disabled={busy||offline||!canClock} onClick={()=>void run(()=>api('/api/attendance/breaks/resume',{}))}>{text('End break','إنهاء الاستراحة')}</button>}
         <details className="attendance-custom-break"><summary data-tutorial-target="geo-break-request">{text('Other break options','خيارات استراحة أخرى')}</summary>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-0 flex-col gap-1 text-xs">{text('Break type','نوع الاستراحة')}<select className={input} value={selection} onChange={e=>{setSelection(e.target.value);const p=policy?.breakPolicies.find(p=>p.id===e.target.value);if(p)setDuration(p.duration_minutes);}}><option value="">{policy?.allowCustomBreaks?text('Custom','مخصصة'):text('Select a policy','اختر سياسة')}</option>{policy?.breakPolicies.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name} — {p.duration_minutes} {text('min','دقيقة')}</option>)}</select></label>
@@ -80,12 +99,12 @@ export function AttendanceWorkspace({ attendance, employeeId, hasShift, canReque
       </>:<p data-tutorial-target="geo-break-approvals" className="text-xs">{text('Pending, approved, active, completed and unresolved breaks within your authority.','الطلبات المعلقة والمعتمدة والاستراحات النشطة والمكتملة وغير المحسومة ضمن صلاحياتك.')}</p>}
       {team&&!requests.length&&!breaks.length&&<p className="attendance-muted mt-3 text-sm">{text('No breaks or requests in your team queue.','لا توجد استراحات أو طلبات في قائمة فريقك.')}</p>}
       <div className="attendance-break-list mt-3 grid gap-2 md:grid-cols-2">
-        {requests.filter(r=>team||r.employee_id===employeeId).map(r=><article key={r.id} className="rounded-lg border border-[var(--stanza-border-subtle)] p-3 text-sm"><p className="font-bold">{team&&r.employee_name+' · '}{r.duration_minutes} {text('min','دقيقة')} · {r.attendance_break_id?(r.ended_at?text('Completed','مكتملة'):text('Active','نشطة')):statusText(r.status)}</p>{r.reason&&<p>{r.reason}</p>}{r.review_note&&<p>{r.review_note}</p>}
+        {requests.filter(r=>team||r.employee_id===employeeId).map(r=><article key={r.id} className="rounded-lg border border-[var(--stanza-border-subtle)] p-3 text-sm"><p className="attendance-muted text-xs">{r.attendance_break_id?text('Requested break · recorded','استراحة بطلب الموظف · مسجّلة'):text('Break request','طلب استراحة')}</p><p className="font-bold">{team&&r.employee_name+' · '}{r.duration_minutes} {text('min','دقيقة')} · {r.attendance_break_id?(r.ended_at?text('Completed','مكتملة'):text('Active','نشطة')):statusText(r.status)}</p>{r.reason&&<p>{r.reason}</p>}{r.review_note&&<p>{r.review_note}</p>}
           {r.employee_id===employeeId&&r.status==='pending'&&<button className={button} disabled={busy||offline} onClick={()=>void run(()=>api(`/api/break-requests/${r.id}/cancel`,{},'PATCH'))}>{text('Cancel request','إلغاء الطلب')}</button>}
           {r.employee_id===employeeId&&r.status==='approved'&&!r.attendance_break_id&&hasShift&&!active&&<button className={button} disabled={busy||offline} onClick={()=>void run(()=>api('/api/attendance/breaks/start',{requestedBreakId:r.id,breakPolicyId:r.break_policy_id||undefined}))}>{text('Start approved break','بدء الاستراحة المعتمدة')}</button>}
           {team&&r.canReview&&r.status==='pending'&&<div className="mt-2 flex flex-wrap gap-2"><input className={input} maxLength={500} aria-label={text('Review note (optional)','ملاحظة المراجعة (اختيارية)')} value={reviewNotes[r.id]||''} onChange={e=>setReviewNotes({...reviewNotes,[r.id]:e.target.value})}/>{(['approved','rejected'] as const).map(status=><button key={status} className={button} disabled={busy||offline} onClick={()=>void run(()=>api(`/api/break-requests/${r.id}/review`,{status,reviewNote:reviewNotes[r.id]||null},'PATCH'))}>{status==='approved'?text('Approve','موافقة'):text('Reject','رفض')}</button>)}</div>}
         </article>)}
-        {breaks.filter(b=>(team||b.employee_id===employeeId)&&!b.requested_break_id).map(b=><article key={b.id} className="rounded-lg border border-[var(--stanza-border-subtle)] p-3 text-sm"><p className="font-bold">{team&&b.employee_name+' · '}{b.policy_name||text('Custom break','استراحة مخصصة')} · {b.ended_at?text('Completed','مكتملة'):text('Active','نشطة')} · {elapsed(b)} {text('min','دقيقة')}</p>{b.exception_status!=='none'&&<p>{b.exception_status==='unresolved'?text('Unfiled — needs reason','غير مسجلة — تتطلب سبباً'):text('Reason recorded','تم تسجيل السبب')}</p>}{b.reason&&<p>{b.reason}</p>}</article>)}
+        {breaks.filter(b=>(team||b.employee_id===employeeId)&&!b.requested_break_id).map(b=><article key={b.id} className="rounded-lg border border-[var(--stanza-border-subtle)] p-3 text-sm"><p className="attendance-muted text-xs">{text('Recorded break','استراحة مسجّلة')}</p><p className="font-bold">{team&&b.employee_name+' · '}{b.policy_name||text('Custom break','استراحة مخصصة')} · {b.ended_at?text('Completed','مكتملة'):text('Active','نشطة')} · {elapsed(b)} {text('min','دقيقة')}</p>{b.exception_status!=='none'&&<p>{b.exception_status==='unresolved'?text('Unfiled — needs reason','غير مسجلة — تتطلب سبباً'):text('Reason recorded','تم تسجيل السبب')}</p>}{b.reason&&<p>{b.reason}</p>}</article>)}
       </div>
     </div>
     {departures.length>0&&<details className="rounded-xl border border-[var(--stanza-border-subtle)] p-4"><summary className="cursor-pointer font-bold">{text('Early leave requests','طلبات الانصراف المبكر')}</summary><div className="mt-3 grid gap-3 md:grid-cols-2">{departures.map(r=><article key={r.id} className="space-y-2 rounded-lg border border-[var(--stanza-border-subtle)] p-3 text-sm"><p className="font-bold">{r.employee_name} · {statusText(r.status)}</p><p>{text('Scheduled end:','نهاية الوردية:')} {new Date(r.scheduled_end_time).toLocaleString(isRtl?'ar':'en')}</p><p>{text('Requested departure:','الانصراف المطلوب:')} {new Date(r.requested_departure_time).toLocaleString(isRtl?'ar':'en')} · {formatAttendanceDuration(r.earlySeconds,isRtl?'ar':'en')} {text('early','مبكراً')}</p>{r.reason&&<p className="break-words">{r.reason}</p>}{r.review_note&&<p className="break-words">{r.review_note}</p>}{r.canReview&&r.status==='pending'&&<div className="flex flex-wrap gap-2">{(['approved','rejected'] as const).map(status=><button key={status} className={button} disabled={busy||offline} onClick={()=>void run(()=>api(`/api/attendance/early-leave/${r.id}/review`,{status},'PATCH'))}>{status==='approved'?text('Approve','موافقة'):text('Reject','رفض')}</button>)}</div>}</article>)}</div></details>}

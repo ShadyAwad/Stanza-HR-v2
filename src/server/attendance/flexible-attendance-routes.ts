@@ -1,4 +1,5 @@
 import { attendanceState, bindAttendanceSchedule, assertAttendanceIdentity, attendanceNote, validateDeparture } from './attendance-state';
+import { ownScheduledBreaks } from './scheduled-breaks';
 import { logServerError } from '../../lib/server-logging';
 import type express from 'express';
 import type { PoolClient } from 'pg';
@@ -116,7 +117,7 @@ export function registerFlexibleAttendanceRoutes(app: express.Express, deps: {st
     const visibleBreaks=await visibleRows(c,u,breaks,'break_requests.view_all');
     const visibleRequests=await visibleRows(c,u,requests,'break_requests.view_all');
     for(const r of visibleRequests) r.canReview=await allowed(c,u,'break_requests.review',r.employee_id);
-    return {breaks:visibleBreaks,requests:visibleRequests};
+    return {breaks:visibleBreaks,requests:visibleRequests,...await ownScheduledBreaks(c,u.tenantId,u.employeeId)};
   }));
   app.post('/api/attendance/breaks/start',rateLimiter,standardAuth,mutationGuard,route(async(req,c,u)=>{
     await requireAuthority(c,u,'attendance.clock',u.employeeId);
