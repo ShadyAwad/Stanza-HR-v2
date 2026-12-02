@@ -1,3 +1,4 @@
+import {registerReportRoutes} from './report-routes';
 import {canUseReadIntent} from './scoped-read-execution';
 import {READ_KEYS} from '../../lib/router-read-intents';
 import {prepareWorkforceSemanticQueries} from './workforce-entity-execution';
@@ -27,6 +28,7 @@ import { createCandidate, PgSemanticSearch, promoteCandidate, recordMetric } fro
 type Dependencies = { standardAuth: express.RequestHandler; mutationGuard: express.RequestHandler; rateLimiter: express.RequestHandler };
 export function registerIntelligentRouterRoutes(app: express.Express, d: Dependencies, runtime: { config?: ReturnType<typeof routerConfig>; embedding?: EmbeddingProvider; authorization?: ReasoningAuthorization } = {}) {
   const config = runtime.config ?? routerConfig(), embedding = runtime.embedding ?? createEmbedding(config), cache = new EmbeddingCache();
+  registerReportRoutes(app,d);
   registerSemanticAdminRoutes(app,d,embedding);
   const userAuthorization = localOpenAIEnabled() ? new LocalOpenAIAuth(process.env.STANZA_ROUTER_OPENAI_HOST_ID!,config.model,u => withTenant(u.tenantId,async c => Boolean((await c.query('SELECT 1 FROM auth_sessions WHERE tenant_id=$1 AND employee_id=$2 AND id=$3 AND revoked_at IS NULL AND expires_at>now()',[u.tenantId,u.employeeId,u.sessionId])).rowCount)),fetch,new LocalOpenAIProfileStore(process.env.STANZA_ROUTER_OPENAI_HOST_ID!)) : undefined;
   if(userAuthorization)retainLocalAuthorization(userAuthorization);

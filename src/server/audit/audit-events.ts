@@ -300,6 +300,7 @@ export function storedActionsForFilter(action: string) {
 }
 
 const WRITE_METADATA_ALLOWLIST: Record<string, readonly string[]> = {
+  'report.executed':['reportId','scope'],
  'support.updated':['status','kind','visibility'],
  ...Object.fromEntries(Object.entries(DEFINITIONS).filter(([k])=>k.startsWith('semantic.')).map(([k,v])=>[k,v.metadataKeys??[]])),
   'router.example_approved': ['intentKey','embeddingModel','embeddingVersion','duplicate'],

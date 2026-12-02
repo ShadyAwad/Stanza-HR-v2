@@ -115,15 +115,9 @@ async function scopeAllows(
   )).rows[0]);
 }
 
-/**
- * Resolves a permission decision with an auditable authority source. Callers must
- * pass a server-validated target employee when the action concerns another person.
- */
-export async function resolveScopedPermission(
-  client: PoolClient,
-  input: { tenantId: string; actorEmployeeId: string; permissionKey: string; targetEmployeeId?: string | null },
-): Promise<PermissionAuthority> {
-  const assignments = await client.query<CandidateAuthority>(
+// Grant presence supports capability discovery; only resolveScopedPermission authorizes a target.
+export async function currentPermissionGrants(client:PoolClient,input:{tenantId:string;actorEmployeeId:string;permissionKey:string}){
+  return client.query<CandidateAuthority>(
     `SELECT assignment.id,'role_assignment'::text AS source,assignment.scope_type,assignment.scope_id
      FROM employee_role_assignments assignment
      JOIN tenant_role_permissions permission
@@ -139,7 +133,17 @@ export async function resolveScopedPermission(
      ORDER BY source`,
     [input.tenantId, input.actorEmployeeId, input.permissionKey],
   );
+}
 
+/**
+ * Resolves a permission decision with an auditable authority source. Callers must
+ * pass a server-validated target employee when the action concerns another person.
+ */
+export async function resolveScopedPermission(
+  client: PoolClient,
+  input: { tenantId: string; actorEmployeeId: string; permissionKey: string; targetEmployeeId?: string | null },
+): Promise<PermissionAuthority> {
+  const assignments = await currentPermissionGrants(client,input);
   for (const candidate of assignments.rows) {
     if (await scopeAllows(client, input.tenantId, input.actorEmployeeId, candidate, input.targetEmployeeId)) {
       return {
