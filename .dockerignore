@@ -18,6 +18,25 @@ security-audit
 *.sqlite*
 *.tmp.*
 
+# Only the pinned offline model belongs in the build context.
+.cache/*
+!.cache/stanza-embeddings/
+.cache/stanza-embeddings/*
+!.cache/stanza-embeddings/Xenova/
+.cache/stanza-embeddings/Xenova/*
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/
+.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/*
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/
+
+# Admit exactly the four approved model assets, including within this revision.
+.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/*
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/config.json
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/tokenizer_config.json
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/tokenizer.json
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/onnx/
+.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/onnx/*
+!.cache/stanza-embeddings/Xenova/paraphrase-multilingual-MiniLM-L12-v2/2c4055b12046f11709e9df2c122e59ffbdc2f900/onnx/model_quantized.onnx
+
 # Private tooling, credentials, browser artifacts and backup archives
 .aws/
 .ssh/
