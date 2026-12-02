@@ -51,3 +51,44 @@ Quarterly, restore PostgreSQL and matching file snapshots into an isolated envir
 CI runs clean installation, types, production builds and deterministic tests. Operations unit tests run without external services. For local full deployment checks, configure the existing database mutation allowlist plus a dedicated localhost WORKER_SMOKE_REDIS_URL and run npm run test:deployment. It creates/drops only a generated temporary database, checks migration replay, built processes, readiness failure, cookie/proxy behavior and private artifact protection. npm run test:integration verifies domain controls separately. Build the Docker image, then run npm run test:containers for non-root production startup, Redis stop/restart and real Linux SIGTERM draining. Its generated containers are removed afterward. A Windows process kill alone is not evidence of graceful signal handling.
 
 Hashed /assets files cache immutably; HTML revalidates. API responses default to private/no-store. Backend .cjs bundles, SQL and source maps are not served. Upload/body/page limits remain bounded; heavy rendering bundles still need optimization. No deployment secrets or automatic CD are configured.
+
+## Time-limited portfolio dependency exception: SEC-2026-12-02-TAR
+
+The repository owner authorized this restricted release-candidate exception on December 2, 2026. It does not authorize public deployment. Review no later than **January 1, 2027**, or immediately if any condition below changes. Re-run both npm audits at review; do not suppress, dismiss, or describe these findings as fixed.
+
+The production dependency chain is `@huggingface/transformers@3.8.1 -> onnxruntime-node@1.21.0 -> tar@7.5.24`. ONNX declares tar as a required dependency, so it remains in the runtime installation even with `npm ci --omit=dev`. No dependencies are manually deleted, and no incompatible tar 8 override is used. The compatible tar 7.5.24 patch fixes [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp); **17 other advisories remain, with package-level severity high**, as assessed December 2, 2026. This is mitigation and temporary risk acceptance, not complete remediation.
+
+All of these conditions are mandatory:
+
+- CPU-only Linux portfolio deployment using the pinned MiniLM assets and existing ONNX/Transformers versions.
+- `ONNXRUNTIME_NODE_INSTALL_CUDA=skip` throughout dependency installation and runtime. Both Docker dependency-install stages already set it. Do not run the CUDA installer.
+- No endpoint or background job may process untrusted archives through tar. Introducing archive processing invalidates this exception.
+- Experimental MCP launchers are not production entrypoints and are not exposed remotely; Qwen is not a production dependency or process. Keep `STANZA_ROUTER_AI_MODE=disabled`.
+- Run the application and worker as the existing non-root image user.
+- Synthetic demo data only; no real employee or business records.
+
+Reachability assessment: the pinned ONNX package uses tar in `script/install.js` for optional CUDA archive processing. With the skip flag, it exits before parser/archive operations. Its CPU inference entrypoint does not invoke that installer. Source inspection found no Stanza tar-processing endpoint. This reduces the observed exposure under these conditions; the vulnerable library is still present and this does not establish universal non-exploitability.
+
+Validation: the installer compatibility regression runs the real ONNX installer source with the installed tar against a benign synthetic archive and an in-memory HTTPS substitute; it downloads no GPU assets. It checks the Node-stream API, allowed output files and their contents. Packaging tests verify the CUDA skip path and non-root configuration. Linux inference is tested with networking disabled and read-only pinned model assets. No final immutable image or native Oracle ARM64 performance claim is implied by these checks.
+
+Remaining advisory inventory:
+
+- [GHSA-25mm-r35j-6hgm](https://github.com/advisories/GHSA-25mm-r35j-6hgm): node-tar UnpackSync never completes sync-stream extraction after any failing entry (PEND/UNPEND imbalance).
+- [GHSA-mhqm-9wj8-w7r4](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4): node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check).
+- [GHSA-jmj2-9c5q-vw73](https://github.com/advisories/GHSA-jmj2-9c5q-vw73): node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'.
+- [GHSA-hqgx-p3r3-2cfg](https://github.com/advisories/GHSA-hqgx-p3r3-2cfg): node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential.
+- [GHSA-gvrf-jx37-rjv5](https://github.com/advisories/GHSA-gvrf-jx37-rjv5): node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory.
+- [GHSA-6wwr-g865-f46r](https://github.com/advisories/GHSA-6wwr-g865-f46r): node-tar: Nested symlink target can escape node-tar extraction root.
+- [GHSA-4pf9-5fpx-xmr6](https://github.com/advisories/GHSA-4pf9-5fpx-xmr6): node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain.
+- [GHSA-3wwj-8j6r-q339](https://github.com/advisories/GHSA-3wwj-8j6r-q339): node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5).
+- [GHSA-98v3-7xjr-fg83](https://github.com/advisories/GHSA-98v3-7xjr-fg83): node-tar async extraction deadlocks permanently when an entry's linkpath is a hierarchical relative of its own path.
+- [GHSA-wpwg-r92p-fjjh](https://github.com/advisories/GHSA-wpwg-r92p-fjjh): node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes.
+- [GHSA-rgjp-p5j7-w36x](https://github.com/advisories/GHSA-rgjp-p5j7-w36x): node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection.
+- [GHSA-qv2w-fc3h-pm27](https://github.com/advisories/GHSA-qv2w-fc3h-pm27): node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies.
+- [GHSA-p96f-8xj2-g85p](https://github.com/advisories/GHSA-p96f-8xj2-g85p): node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling.
+- [GHSA-mpg7-vg3p-wc3m](https://github.com/advisories/GHSA-mpg7-vg3p-wc3m): node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite → npm postinstall RCE on Windows).
+- [GHSA-ffhw-4r4q-5cwv](https://github.com/advisories/GHSA-ffhw-4r4q-5cwv): node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation.
+- [GHSA-7c32-79xj-j3jp](https://github.com/advisories/GHSA-7c32-79xj-j3jp): node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping.
+- [GHSA-72fp-85cc-g945](https://github.com/advisories/GHSA-72fp-85cc-g945): node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd.
+
+Remediation plan: track a supported patch/backport or compatible upstream ONNX release that removes or fixes the installer dependency. Evaluate it separately with the installer, production installation, offline inference and authorization regressions before changing the native stack. A tar 8 override is not approved: its stream API changes are incompatible with the pinned installer. At the deadline, explicitly renew this exception based on fresh evidence or withhold deployment; do not let it renew automatically. The exception owner is the repository owner/release approver.
