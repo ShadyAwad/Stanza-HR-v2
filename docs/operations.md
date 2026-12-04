@@ -92,3 +92,22 @@ Remaining advisory inventory:
 - [GHSA-72fp-85cc-g945](https://github.com/advisories/GHSA-72fp-85cc-g945): node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd.
 
 Remediation plan: track a supported patch/backport or compatible upstream ONNX release that removes or fixes the installer dependency. Evaluate it separately with the installer, production installation, offline inference and authorization regressions before changing the native stack. A tar 8 override is not approved: its stream API changes are incompatible with the pinned installer. At the deadline, explicitly renew this exception based on fresh evidence or withhold deployment; do not let it renew automatically. The exception owner is the repository owner/release approver.
+
+## Maintenance image permissions and npm hygiene
+
+The maintenance target defaults to `node` (UID/GID 1000), as does the web/worker target. OS root is not required for migrations, runtime-role grants, synthetic provisioning or demo recovery. PostgreSQL privileges still come from the explicit migration connection; OS UID does not grant database privileges. Never put that connection in the web/worker environment.
+
+Run maintenance as a one-shot process with an explicit secure environment file, a read-only root filesystem, a writable `/tmp`, dropped capabilities and `no-new-privileges`. For recovery, mount the four configured data directories at `/data/profile-images`, `/data/company-feed`, `/data/assets` and `/data/private-grievances`. Provision their ownership for UID/GID 1000 on the host; mounting a root-owned volume hides the image's prepared ownership. The maintenance-only `DEMO_RECOVERY_DIRECTORY` defaults to `/data/demo-recovery`; mount a fifth protected persistent checkpoint directory there, owned by UID/GID 1000 with mode 0700. Checkpoints and case-history backups must survive between initialize and recover commands. Do not make `/app` or the pinned model writable to work around a permissions error.
+
+Example (substitute an approved image reference and operator-owned environment file):
+
+```sh
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,nosuid,size=256m \
+  --env-file /secure/stanza-maintenance.env \
+  stanza-maintenance:APPROVED_REVISION --import tsx scripts/migrate.ts
+```
+
+The maintenance environment must explicitly set the four data-directory variables when a command needs files. Mount the corresponding directories read/write for seed/recovery operations that require them. Database bootstrap/extensions and external `psql`/backup tools remain controlled operator prerequisites; they are not provided by granting the Node container OS root.
+
+Both dependency-install stages set `NPM_CONFIG_LOGS_MAX=0` and clean npm's download cache in the same install layer. This prevents npm debug files from being created without hiding console errors or audit results. Keep deployment logs outside images and avoid credentials in command arguments.

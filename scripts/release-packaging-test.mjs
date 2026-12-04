@@ -14,6 +14,20 @@ test('pinned multiarch stages, CPU installs, runtime immutability and one-shot t
  const ignore=await readFile('.dockerignore','utf8');for(const value of ['.env','.env.*','.git','uploads','*.key','.cache/*'])assert(ignore.includes(value));
  for(const file of Object.keys(modelFiles))assert(ignore.includes('!'+modelRelativePath+'/'+file));
 });
+test('npm logs/cache hygiene and non-root maintenance defaults',async()=>{
+ const docker=await readFile('Dockerfile','utf8');
+ const build=docker.split('AS build')[1].split('FROM build AS maintenance')[0];
+ const maintenance=docker.split('FROM build AS maintenance')[1].split('FROM node:')[0];
+ const runtime=docker.split('AS runtime')[1];
+ for(const stage of [build,runtime]){
+  assert(stage.includes('ENV NPM_CONFIG_LOGS_MAX=0'),'prevent npm debug files at creation, including later npm commands');
+  assert.match(stage,/RUN npm ci[^\n]*&& npm cache clean --force/,'clean download cache in the dependency-install layer');
+ }
+ assert.match(maintenance,/USER node/);assert.match(maintenance,/chown -R node:node \/data/);
+ assert.match(maintenance,/chmod -R a-w \.cache\/stanza-embeddings/);
+ assert(maintenance.includes('DEMO_RECOVERY_DIRECTORY=/data/demo-recovery'));assert(maintenance.includes('chmod 700 /data/demo-recovery'));
+});
+
 test('Linux x64 installer with skip exits before network bootstrap',async()=>{
  // Execute the pinned installer under simulated Linux/x64 with every network module forbidden.
  const source=await readFile('node_modules/onnxruntime-node/script/install.js','utf8');let exited=false;

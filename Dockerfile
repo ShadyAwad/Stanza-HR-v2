@@ -1,15 +1,18 @@
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
 WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+ENV NPM_CONFIG_LOGS_MAX=0
 COPY package*.json ./
-RUN npm ci
+RUN npm ci && npm cache clean --force
 COPY . .
 RUN npm run build
 
 # Operator-only, one-shot tooling; never supervise this as the web or worker.
 FROM build AS maintenance
-RUN node scripts/stage-release-model.mjs --verify /app
-ENV NODE_ENV=development
+RUN node scripts/stage-release-model.mjs --verify /app && chmod -R a-w .cache/stanza-embeddings
+RUN mkdir -p /data/profile-images /data/company-feed /data/assets /data/private-grievances /data/demo-recovery && chown -R node:node /data && chmod 700 /data/demo-recovery
+ENV NODE_ENV=development DEMO_RECOVERY_DIRECTORY=/data/demo-recovery
+USER node
 ENTRYPOINT ["node"]
 CMD ["--help"]
 
@@ -17,6 +20,7 @@ FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48
 ENV NODE_ENV=production PORT=3000
 WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+ENV NPM_CONFIG_LOGS_MAX=0
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
