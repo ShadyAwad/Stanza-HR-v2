@@ -7,7 +7,7 @@ try{
  await f.setup('theme-presets');
  const actor=f.admin,key=appearanceStorageKey(actor.tenantId,actor.id);
  const legacy={backgroundPreset:'custom',customAccent:'#237ADA',customTheme:{accent:'#237ADA',primaryAction:'#255522',cursorAppearance:'ring',lanyardStyle:{appearanceMode:'custom',cardColor:'#112233',accentColor:'#88CCAA',strapColor:'#334455'}}};
- await actor.context.addInitScript(legacy=>{localStorage.setItem('stanza.preferences.v1',JSON.stringify({...legacy,tutorialsAutoStart:false,lanyardEnabled:false}));localStorage.setItem('horizon-language',localStorage.getItem('theme-test-language')||'en')},legacy);
+ await actor.context.addInitScript(legacy=>{if(!localStorage.getItem('theme-test-seeded')){localStorage.setItem('stanza.preferences.v1',JSON.stringify({...legacy,tutorialsAutoStart:false,lanyardEnabled:false}));localStorage.setItem('theme-test-seeded','true')};localStorage.setItem('horizon-language',localStorage.getItem('theme-test-language')||'en')},legacy);
  const p=await f.page(actor);
  const open=async(p:any)=>{await p.locator('[data-tutorial-target=stanza-launcher]').waitFor();await p.waitForTimeout(400);await p.keyboard.press('Control+k');await p.locator('[role=dialog] input[aria-controls]').fill('Open Appearance');await p.keyboard.press('Enter');await p.locator('[data-theme-presets]').waitFor()};
  await open(p);const manager=p.locator('[data-theme-presets]'),editor=p.locator('.stanza-custom-editor');
@@ -15,7 +15,7 @@ try{
  let lib=await library();assert.equal(lib.presets.length,1);assert.equal(lib.selected,'custom:legacy-custom');assert.equal(lib.presets[0].config.accent,'#237ADA');assert.equal(lib.presets[0].config.lanyardStyle.strapColor,'#334455');
  await p.reload();await open(p);assert.equal((await library()).presets.length,1);console.log('PASS legacy custom migration, active selection, lanyard values, repeated migration');
  const sourceTokens=async()=>p.evaluate(()=>{const s=getComputedStyle(document.documentElement);return Object.fromEntries(['accent','surface','surface-elevated','page-bg','text-primary','text-secondary','text-muted','input-bg','navigation-surface','hover-surface','selected-surface','dark-atmosphere','light-atmosphere','topography-color'].map(k=>[k,s.getPropertyValue('--stanza-'+k).trim()]))});
- const mode=async(mode:string)=>{await p.evaluate(mode=>dispatchEvent(new StorageEvent('storage',{key:'horizon-theme',newValue:mode})),mode);await p.waitForFunction(mode=>document.documentElement.dataset.theme===mode,mode)};
+ const mode=async(mode:string)=>{await p.evaluate(({mode,key})=>dispatchEvent(new StorageEvent('storage',{key:key+'.mode',newValue:mode})),{mode,key});await p.waitForFunction(mode=>document.documentElement.dataset.theme===mode,mode)};
  const ids=['emerald','slate','midnight','graphite','warm_sand','amethyst','ember'];
  const names=['Emerald','Slate','Midnight','Graphite','Warm Sand','Amethyst','Ember'];
  for(let i=0;i<ids.length;i++){
@@ -110,12 +110,12 @@ try{
  await p.screenshot({path:join(tmpdir(),'stanza-theme-report-ar-mobile.png')});await p.keyboard.press('Escape');
  await p.goto(f.base+'/?module=profile');await p.getByRole('button',{name:'عرض بطاقة الهوية',exact:true}).click();await p.locator('.stanza-id-dialog img').first().waitFor();await p.screenshot({path:join(tmpdir(),'stanza-theme-identity-ar-mobile.png')});await p.keyboard.press('Escape');
  await open(p);
- const shared=await p.evaluate(()=>JSON.parse(localStorage.getItem('stanza.preferences.v1')!));assert.equal(shared.customTheme.accent,legacy.customTheme.accent,'private themes do not leak into shared legacy preferences');
+ const shared=await p.evaluate(()=>JSON.parse(localStorage.getItem('stanza.preferences.v1')!));assert.equal(shared.customTheme.accent,await p.evaluate(()=>document.documentElement.style.getPropertyValue('--stanza-custom-base')),'browser record follows the active appearance');
  // Same browser, different verified accounts/tenants.
  const savedA=await p.evaluate(key=>localStorage.getItem(key),key);
  for(const other of [f.employee,f.foreign]){
   const response=await actor.context.request.post(f.base+'/api/auth/login',{headers:{Origin:f.base},data:{email:other.email,password:f.password}});assert.equal(response.status(),200);
-  await p.reload();await open(p);assert.equal(await manager.locator('[data-saved-theme]').count(),0);
+  await p.reload();await open(p);assert.equal(await manager.locator('[data-saved-theme]').count(),1);assert.equal(await manager.getByText('Personal Indigo',{exact:true}).count(),0);
   assert.equal(await p.evaluate(key=>localStorage.getItem(key),key),savedA);
   const otherKey=appearanceStorageKey(other.tenantId,other.id);assert.equal(JSON.parse(await p.evaluate(k=>localStorage.getItem(k),otherKey)).selected,'emerald');
  }

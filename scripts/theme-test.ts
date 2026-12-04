@@ -332,7 +332,7 @@ const persisted = readStanzaPreferences(JSON.stringify({ ...migrated, customThem
 assert.deepEqual(persisted.customTheme, configured);
 assert.equal(persisted.customAccent, configured.accent, 'Legacy alias stays synchronized');
 assert.deepEqual(readStanzaPreferences(JSON.stringify(persisted)), persisted, 'Persistence readback is stable');
-assert.match(preferences, /applyCustomAccent\(nextPreferences.customTheme\)/, 'Cross-tab changes apply the full configuration');
+assert.match(preferences, /setPreferences\(nextPreferences\)/, 'Cross-tab changes enter the shared pre-paint appearance application');
 assert.match(preferences, /applyCustomAccent\(preferences.customTheme\)/, 'Pre-render initialization uses the configuration');
 for (const color of samples) for (const tint of samples) for (const mode of ['light', 'dark'] as const) {
   const config = { ...DEFAULT_CUSTOM_THEME, accent: color, primaryAction: tint, secondaryAction: tint, surfaceTint: tint, backgroundTint: tint };

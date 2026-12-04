@@ -93,7 +93,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser>(getStoredUser);
   const [pendingRecognition, setPendingRecognition] = useState<RecognitionCelebrationPayload | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
-  const {bindAppearanceOwner}=useStanzaPreferences();
+  const {bindAppearanceOwner,appearanceOwner,refreshAppliedAppearance}=useStanzaPreferences();
   useLayoutEffect(()=>{bindAppearanceOwner(sessionChecked&&authState==='authenticated'?{tenantId:authUser.tenantId,id:authUser.id}:null)},[sessionChecked,authState,authUser.tenantId,authUser.id,bindAppearanceOwner]);
   const [restoredSession, setRestoredSession] = useState(false);
   const [authBackgroundPulse, setAuthBackgroundPulse] = useState<AuthVisualState>('idle');
@@ -286,7 +286,7 @@ export default function App() {
   };
 
   return (
-    <ThemeProvider>
+    <ThemeProvider appearanceOwner={appearanceOwner} onModeApplied={refreshAppliedAppearance}>
       <LanguageProvider>
         <div className="w-full min-h-screen bg-[#020604] text-emerald-50 transition-colors duration-300">
          {isInteractionMicrobenchmark && InteractionMicrobenchmark ? (

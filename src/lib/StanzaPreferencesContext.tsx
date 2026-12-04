@@ -1,4 +1,4 @@
-import {activeSavedTheme,appearanceStorageKey,emptyThemeLibrary,libraryAppearance,readThemeLibrary,type ThemeLibrary} from './custom-theme-presets';
+import {activeSavedTheme,appearanceStorageKey,libraryAppearance,readThemeLibrary,type ThemeLibrary} from './custom-theme-presets';
 import {applyAppearanceOptions,normaliseBackgroundStyle,normaliseBackgroundIntensity,normaliseThemeTransition,type AppearanceOptions} from './appearance-options';
 import { applyFontScale, normaliseFontScale, applyFontProfile, normaliseFontProfile, type FontProfileId } from './typography';
 import {
@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -182,6 +183,8 @@ export function initializeStanzaPreferences() {
 type StanzaPreferencesContextValue = StanzaPreferences & {
   themeLibrary: ThemeLibrary|null;
   appearanceStorageError: boolean;
+  appearanceOwner: string|null;
+  refreshAppliedAppearance: ()=>void;
   bindAppearanceOwner: (owner:{tenantId:string;id:string}|null)=>void;
   selectSavedTheme: (id:string)=>boolean;
   createSavedTheme: (name:string,config:CustomThemeConfig)=>boolean;
@@ -212,6 +215,12 @@ type StanzaPreferencesContextValue = StanzaPreferences & {
   updateTutorialProgress: (next: Partial<TutorialProgress>) => void;
 };
 
+// Palette libraries retain their existing format. These additional appearance controls
+// use the same verified tenant/account scope, independently of navigation/business state.
+const ACCOUNT_APPEARANCE_FIELDS = ['backgroundStyle','backgroundIntensity','themeTransition','fontScale','fontProfile','interfaceScale','lightIntensity','lanyardEnabled'] as const;
+function appearanceSettings(value: Partial<StanzaPreferences>) {
+  return Object.fromEntries(ACCOUNT_APPEARANCE_FIELDS.filter(key=>value[key]!==undefined).map(key=>[key,value[key]]));
+}
 const StanzaPreferencesContext = createContext<StanzaPreferencesContextValue | null>(null);
 
 export function StanzaPreferencesProvider({ children }: { children: ReactNode }) {
@@ -219,26 +228,39 @@ export function StanzaPreferencesProvider({ children }: { children: ReactNode })
   const preferencesRef=useRef(preferences);preferencesRef.current=preferences;
   const [themeLibrary,setThemeLibrary]=useState<ThemeLibrary|null>(null);
   const [appearanceStorageError,setAppearanceStorageError]=useState(false);
-  const libraryRef=useRef<ThemeLibrary|null>(null),ownerRef=useRef<string|null>(null),scopedAppearance=useRef(false);
-  const legacyAppearance=useRef({backgroundPreset:preferences.backgroundPreset,customTheme:preferences.customTheme,customAccent:preferences.customAccent});
-  const publishLibrary=useCallback((library:ThemeLibrary|null)=>{
+  const libraryRef=useRef<ThemeLibrary|null>(null),ownerRef=useRef<string|null>(null);
+  const [appearanceOwner,setAppearanceOwner]=useState<string|null>(null);
+  const settingsReadable=useRef(true);
+  // Mode lives in the existing ThemeProvider; refresh the same browser snapshot after it paints.
+  const refreshAppliedAppearance=useCallback(()=>setPreferences(current=>({...current})),[]);
+  const publishLibrary=useCallback((library:ThemeLibrary|null,settings:Partial<StanzaPreferences>={})=>{
     libraryRef.current=library;setThemeLibrary(library);
-    const appearance=library?libraryAppearance(library):{backgroundPreset:'emerald' as const,customTheme:normaliseCustomTheme(DEFAULT_CUSTOM_THEME)};
-    setPreferences(current=>({...current,...appearance,customAccent:appearance.customTheme.accent}));
+    // Releasing an account on logout leaves every active appearance property intact.
+    if(library)setPreferences(current=>({...current,...settings,...libraryAppearance(library),customAccent:libraryAppearance(library).customTheme.accent}));
   },[]);
   const bindAppearanceOwner=useCallback((owner:{tenantId:string;id:string}|null)=>{
     const key=owner?appearanceStorageKey(owner.tenantId,owner.id):null;
     if(key===ownerRef.current)return;
-    ownerRef.current=key;if(key)scopedAppearance.current=true;setAppearanceStorageError(false);
+    ownerRef.current=key;setAppearanceOwner(key);settingsReadable.current=true;setAppearanceStorageError(false);
     if(!key){publishLibrary(null);return}
+    let settings:Partial<StanzaPreferences>={};
+    try {
+      const raw=localStorage.getItem(key+'.settings');
+      if(raw)settings=appearanceSettings(readStanzaPreferences(JSON.stringify({...preferencesRef.current,...appearanceSettings(JSON.parse(raw))})));
+    } catch {settingsReadable.current=false;setAppearanceStorageError(true)}
     try{
       const raw=localStorage.getItem(key),claim=localStorage.getItem(STANZA_PREFERENCES_KEY+'.appearance.legacy-owner');
-      const library=readThemeLibrary(raw,!claim||claim===key?legacyAppearance.current:undefined);
-      // Keep unreadable/unsupported data intact for recovery, rather than overwriting on load.
-      if(!claim)localStorage.setItem(STANZA_PREFERENCES_KEY+'.appearance.legacy-owner',key);
-      if(!raw)localStorage.setItem(key,JSON.stringify(library));
-      publishLibrary(library);
-    }catch{setAppearanceStorageError(true);publishLibrary(emptyThemeLibrary())}
+      // Accounts without a library adopt the current valid appearance, without a reset.
+      const library=readThemeLibrary(raw,preferencesRef.current);
+      try {
+        if(!claim)localStorage.setItem(STANZA_PREFERENCES_KEY+'.appearance.legacy-owner',key);
+        if(!raw)localStorage.setItem(key,JSON.stringify(library));
+      } catch {setAppearanceStorageError(true)}
+      publishLibrary(library,settings);
+    }catch{
+      // Unreadable saved data remains untouched; keep the successfully applied palette.
+      setAppearanceStorageError(true);publishLibrary(null);
+    }
   },[publishLibrary]);
   const changeThemeLibrary=useCallback((change:(library:ThemeLibrary)=>ThemeLibrary|null)=>{
     const key=ownerRef.current,library=libraryRef.current;if(!key||!library)return false;
@@ -272,41 +294,48 @@ export function StanzaPreferencesProvider({ children }: { children: ReactNode })
   })),[changeThemeLibrary]);
 
 
-  useEffect(()=>applyAppearanceOptions(preferences),[preferences.backgroundStyle,preferences.backgroundIntensity,preferences.themeTransition]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Owner binding can occur in a parent's layout effect; never publish a stale render.
+    if(appearanceOwner!==ownerRef.current)return;
+    applyAppearanceOptions(preferences);
     applyInterfaceScale(preferences.interfaceScale);
-  }, [preferences.interfaceScale]);
-  useEffect(() => applyFontScale(preferences.fontScale), [preferences.fontScale]);
-  useEffect(() => applyFontProfile(preferences.fontProfile), [preferences.fontProfile]);
-  useEffect(() => applyLightIntensity(preferences.lightIntensity), [preferences.lightIntensity]);
-  useEffect(() => applyBackgroundPreset(preferences.backgroundPreset), [preferences.backgroundPreset]);
-  useEffect(() => { applyCustomAccent(preferences.customTheme); }, [preferences.customTheme]);
-  useEffect(() => {
+    applyFontScale(preferences.fontScale);
+    applyFontProfile(preferences.fontProfile);
+    applyLightIntensity(preferences.lightIntensity);
+    applyCustomAccent(preferences.customTheme);
+    applyBackgroundPreset(preferences.backgroundPreset);
+    // The established browser record is the last applied appearance, not an anonymous snapshot.
     try {
-      const serialized=JSON.stringify(ownerRef.current||scopedAppearance.current?{...preferences,...legacyAppearance.current}:preferences);
-      if(window.localStorage.getItem(STANZA_PREFERENCES_KEY)!==serialized) window.localStorage.setItem(STANZA_PREFERENCES_KEY, serialized);
-    } catch {
-      // Preferences remain usable for this session when storage is unavailable.
+      const variables=Object.fromEntries(Array.from(document.documentElement.style).filter(name=>name.startsWith('--stanza-custom-')).map(name=>[name,document.documentElement.style.getPropertyValue(name)]));
+      const css=getComputedStyle(document.documentElement),background=css.getPropertyValue('--stanza-page-bg').trim(),text=css.getPropertyValue('--stanza-text-primary').trim();
+      document.documentElement.style.setProperty('--stanza-startup-background',background);
+      document.documentElement.style.setProperty('--stanza-startup-text',text);
+      const serialized=JSON.stringify({...preferences,appearanceBootstrap:{source:JSON.stringify(preferences.customTheme),variables,background,text}});
+      if(localStorage.getItem(STANZA_PREFERENCES_KEY)!==serialized)localStorage.setItem(STANZA_PREFERENCES_KEY,serialized);
+    } catch { /* The active appearance remains usable when storage is unavailable. */ }
+    if(appearanceOwner&&settingsReadable.current){
+      try {
+        const serialized=JSON.stringify(appearanceSettings(preferences));
+        if(localStorage.getItem(appearanceOwner+'.settings')!==serialized)localStorage.setItem(appearanceOwner+'.settings',serialized);
+      } catch {setAppearanceStorageError(true)}
     }
-  }, [preferences]);
+  }, [preferences,appearanceOwner]);
 
   useEffect(() => {
     const syncPreferences = (event: StorageEvent) => {
       if(event.key===ownerRef.current){
         publishLibrary(readThemeLibrary(event.newValue));return;
       }
+      if(ownerRef.current&&event.key===ownerRef.current+'.settings'){
+        try{const next=readStanzaPreferences(JSON.stringify({...preferencesRef.current,...appearanceSettings(JSON.parse(event.newValue||'{}'))}));setPreferences(next)}catch{setAppearanceStorageError(true)}
+        return;
+      }
       if (event.key !== STANZA_PREFERENCES_KEY) return;
       const shared = readStanzaPreferences(event.newValue);
-      legacyAppearance.current={backgroundPreset:shared.backgroundPreset,customTheme:shared.customTheme,customAccent:shared.customAccent};
-      const nextPreferences=ownerRef.current||scopedAppearance.current?{...shared,backgroundPreset:preferencesRef.current.backgroundPreset,customTheme:preferencesRef.current.customTheme,customAccent:preferencesRef.current.customAccent}:shared;
-      applyAppearanceOptions(nextPreferences);
-      applyFontScale(nextPreferences.fontScale);
-      applyFontProfile(nextPreferences.fontProfile);
-      applyInterfaceScale(nextPreferences.interfaceScale);
-      applyLightIntensity(nextPreferences.lightIntensity);
-      applyBackgroundPreset(nextPreferences.backgroundPreset);
-      applyCustomAccent(nextPreferences.customTheme);
-      setPreferences(nextPreferences);
+      const nextPreferences=ownerRef.current?{...shared,...appearanceSettings(preferencesRef.current),backgroundPreset:preferencesRef.current.backgroundPreset,customTheme:preferencesRef.current.customTheme,customAccent:preferencesRef.current.customAccent}:shared;
+      // Other signed-in accounts can update the browser's last-used record without
+      // repainting this account or causing a cross-tab persistence loop.
+      if(JSON.stringify(nextPreferences)!==JSON.stringify(preferencesRef.current))setPreferences(nextPreferences);
     };
 
     window.addEventListener('storage', syncPreferences);
@@ -421,7 +450,7 @@ export function StanzaPreferencesProvider({ children }: { children: ReactNode })
   const [lanyardPreview, setLanyardPreview] = useState<CustomThemeConfig["lanyardStyle"] | null>(null);
   const value = useMemo<StanzaPreferencesContextValue>(() => ({
     ...preferences,
-    themeLibrary,appearanceStorageError,bindAppearanceOwner,selectSavedTheme,createSavedTheme,saveSavedTheme,deleteSavedTheme,
+    themeLibrary,appearanceStorageError,appearanceOwner,refreshAppliedAppearance,bindAppearanceOwner,selectSavedTheme,createSavedTheme,saveSavedTheme,deleteSavedTheme,
     setAppearanceOptions,
     lanyardPreview, setLanyardPreview,
     setLanyardEnabled,
@@ -443,7 +472,7 @@ export function StanzaPreferencesProvider({ children }: { children: ReactNode })
     setCustomAccent,
     setCustomTheme,
     updateTutorialProgress,
-  }), [preferences,themeLibrary,appearanceStorageError,bindAppearanceOwner,selectSavedTheme,createSavedTheme,saveSavedTheme,deleteSavedTheme, setAppearanceOptions, setFontProfile, setFontScale, lanyardPreview, setCustomTheme, setCustomAccent, resetInterfaceScale, resetModuleUsage, resetPinnedQuickActions, setBackgroundPreset, setDesktopNavigationMode, setDesktopRailOrder, setInterfaceScale, setLanyardEnabled, setLightIntensity, setMobileShortcuts, setModuleUsage, setPinnedQuickActionIds, setRecentCommandIds, setRosterPresentationMode, updateTutorialProgress]);
+  }), [preferences,appearanceOwner,themeLibrary,appearanceStorageError,refreshAppliedAppearance,bindAppearanceOwner,selectSavedTheme,createSavedTheme,saveSavedTheme,deleteSavedTheme, setAppearanceOptions, setFontProfile, setFontScale, lanyardPreview, setCustomTheme, setCustomAccent, resetInterfaceScale, resetModuleUsage, resetPinnedQuickActions, setBackgroundPreset, setDesktopNavigationMode, setDesktopRailOrder, setInterfaceScale, setLanyardEnabled, setLightIntensity, setMobileShortcuts, setModuleUsage, setPinnedQuickActionIds, setRecentCommandIds, setRosterPresentationMode, updateTutorialProgress]);
 
   return <StanzaPreferencesContext.Provider value={value}>{children}
     {preferences.backgroundPreset === 'custom' && hasCustomCursor(preferences.customTheme)

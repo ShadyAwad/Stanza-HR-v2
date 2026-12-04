@@ -9,8 +9,8 @@
       #root {
         margin: 0;
         min-height: 100%;
-        background: #020604;
-        color: #e6fff5;
+        background: var(--stanza-startup-background, #020604);
+        color: var(--stanza-startup-text, #e6fff5);
       }
 
       body {
@@ -26,8 +26,8 @@
       html[data-theme="light"][data-light-intensity="0"] #root,
       html[data-theme="light"][data-light-intensity="10"] #root,
       html[data-theme="light"][data-light-intensity="20"] #root {
-        background: #fbfefc;
-        color: #153326;
+        background: var(--stanza-startup-background, #fbfefc);
+        color: var(--stanza-startup-text, #153326);
       }
 
       html[data-theme="light"][data-light-intensity="30"],
@@ -45,8 +45,8 @@
       html[data-theme="light"][data-light-intensity="50"] #root,
       html[data-theme="light"][data-light-intensity="60"] #root,
       html[data-theme="light"][data-light-intensity="70"] #root {
-        background: #f4faf6;
-        color: #173326;
+        background: var(--stanza-startup-background, #f4faf6);
+        color: var(--stanza-startup-text, #173326);
       }
 
       html[data-theme="light"][data-light-intensity="80"],
@@ -58,8 +58,8 @@
       html[data-theme="light"][data-light-intensity="80"] #root,
       html[data-theme="light"][data-light-intensity="90"] #root,
       html[data-theme="light"][data-light-intensity="100"] #root {
-        background: #e4f0e8;
-        color: #143025;
+        background: var(--stanza-startup-background, #e4f0e8);
+        color: var(--stanza-startup-text, #143025);
       }
     </style>
     <script src="/stanza-bootstrap.js"></script>
