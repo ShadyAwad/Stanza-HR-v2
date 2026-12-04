@@ -54,9 +54,9 @@ Hashed /assets files cache immutably; HTML revalidates. API responses default to
 
 ## Time-limited portfolio dependency exception: SEC-2026-12-02-TAR
 
-The repository owner authorized this restricted release-candidate exception on December 2, 2026. It does not authorize public deployment. Review no later than **January 1, 2027**, or immediately if any condition below changes. Re-run both npm audits at review; do not suppress, dismiss, or describe these findings as fixed.
+The repository owner authorized this restricted release-candidate exception on December 2, 2026 and its extension to all 19 listed advisories on December 4, 2026 after the CPU-only extraction/listing-path review. It does not authorize public deployment. Review no later than **January 1, 2027**, or immediately if any condition below changes. Re-run both npm audits at review; do not suppress, dismiss, or describe these findings as fixed.
 
-The production dependency chain is `@huggingface/transformers@3.8.1 -> onnxruntime-node@1.21.0 -> tar@7.5.24`. ONNX declares tar as a required dependency, so it remains in the runtime installation even with `npm ci --omit=dev`. No dependencies are manually deleted, and no incompatible tar 8 override is used. The compatible tar 7.5.24 patch fixes [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp); **17 other advisories remain, with package-level severity high**, as assessed December 2, 2026. This is mitigation and temporary risk acceptance, not complete remediation.
+The production dependency chain is `@huggingface/transformers@3.8.1 -> onnxruntime-node@1.21.0 -> tar@7.5.24`. ONNX declares tar as a required dependency, so it remains in the runtime installation even with `npm ci --omit=dev`. No dependencies are manually deleted, and no incompatible tar 8 override is used. The compatible tar 7.5.24 patch fixes [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp); **19 advisories remain, with package-level severity high**, as assessed December 4, 2026. This is mitigation and temporary risk acceptance, not complete remediation.
 
 All of these conditions are mandatory:
 
@@ -67,7 +67,7 @@ All of these conditions are mandatory:
 - Run the application and worker as the existing non-root image user.
 - Synthetic demo data only; no real employee or business records.
 
-Reachability assessment: the pinned ONNX package uses tar in `script/install.js` for optional CUDA archive processing. With the skip flag, it exits before parser/archive operations. Its CPU inference entrypoint does not invoke that installer. Source inspection found no Stanza tar-processing endpoint. This reduces the observed exposure under these conditions; the vulnerable library is still present and this does not establish universal non-exploitability.
+Reachability assessment: the pinned ONNX package uses tar in `script/install.js` for optional CUDA archive processing. With the skip flag, it exits before parser/archive operations. Its CPU inference entrypoint does not invoke that installer. The installer uses `tar.t()` for streaming archive listing/parsing and copies selected entries; it does not use `tar.x()`. The skip guard precedes this path. Source inspection found no Stanza archive extraction or listing endpoint, background job or recovery command using node-tar. Importing the tar module alone does not parse an archive. This reduces the observed exposure under these conditions; the vulnerable library is still present and this does not establish universal non-exploitability.
 
 Validation: the installer compatibility regression runs the real ONNX installer source with the installed tar against a benign synthetic archive and an in-memory HTTPS substitute; it downloads no GPU assets. It checks the Node-stream API, allowed output files and their contents. Packaging tests verify the CUDA skip path and non-root configuration. Linux inference is tested with networking disabled and read-only pinned model assets. No final immutable image or native Oracle ARM64 performance claim is implied by these checks.
 
@@ -93,6 +93,15 @@ Remaining advisory inventory:
 
 Remediation plan: track a supported patch/backport or compatible upstream ONNX release that removes or fixes the installer dependency. Evaluate it separately with the installer, production installation, offline inference and authorization regressions before changing the native stack. A tar 8 override is not approved: its stream API changes are incompatible with the pinned installer. At the deadline, explicitly renew this exception based on fresh evidence or withhold deployment; do not let it renew automatically. The exception owner is the repository owner/release approver.
 
+### Audit inventory refresh — December 4, 2026
+
+Both full and production-only npm audits now enumerate **19 tar advisories**, still one high-severity vulnerable package. The extension includes these two entries that were absent from the original 17-item inventory:
+
+- [GHSA-xm6h-2993-3ch9](https://github.com/advisories/GHSA-xm6h-2993-3ch9) / CVE-2026-140230: symlink-target path reservations can amplify memory use quadratically during extraction.
+- [GHSA-9hmx-4f52-v64x](https://github.com/advisories/GHSA-9hmx-4f52-v64x) / CVE-2026-140231: decompression buffering and queued zero-size entries can exhaust memory without exceeding the decompression-ratio limit.
+
+The reviewed installed copy remains tar 7.5.24 through the pinned ONNX installer. The same archive-processing prerequisites and CPU/CUDA-skip restrictions apply; no Stanza archive-processing endpoint was found. Both are mitigated by disabling the archive-processing path, not fixed. The owner conditionally authorized the expanded exception after confirming those restrictions; this review found no reachable Stanza extraction or listing path. The original January 1, 2027 deadline is unchanged. Do not use tar 8 or upgrade ONNX/Transformers without a separately qualified compatibility change.
+
 ## Maintenance image permissions and npm hygiene
 
 The maintenance target defaults to `node` (UID/GID 1000), as does the web/worker target. OS root is not required for migrations, runtime-role grants, synthetic provisioning or demo recovery. PostgreSQL privileges still come from the explicit migration connection; OS UID does not grant database privileges. Never put that connection in the web/worker environment.
@@ -111,3 +120,19 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 The maintenance environment must explicitly set the four data-directory variables when a command needs files. Mount the corresponding directories read/write for seed/recovery operations that require them. Database bootstrap/extensions and external `psql`/backup tools remain controlled operator prerequisites; they are not provided by granting the Node container OS root.
 
 Both dependency-install stages set `NPM_CONFIG_LOGS_MAX=0` and clean npm's download cache in the same install layer. This prevents npm debug files from being created without hiding console errors or audit results. Keep deployment logs outside images and avoid credentials in command arguments.
+
+## Pinned Debian security backports
+
+`deployment/debian-security-packages.json` records the reviewed Bookworm-security versions, architectures, archive sizes and SHA-256 values for libzstd1, the four installed PAM packages and zlib1g. Both fresh Node base stages invoke the build-only installer. APT validates signed repository metadata; the installer additionally verifies every downloaded archive against the reviewed hashes before installation and rejects unrelated package changes. It then cleans package archives and index lists. Do not replace this with an unrestricted distribution upgrade or mix packages from another Debian release.
+
+These backports address DLA-4941-1, DLA-4946-1 and DLA-4951-1 and their five named CVEs. They do not resolve every advisory in those source packages. They also do not patch statically bundled libraries in Node or libvips: the frozen Node binary reports Zstd 1.5.7 and zlib 1.3.1-e00f703. A version string alone does not establish whether a vendor backport is present. Stanza has no identified Zstd API caller or Zstd HTTP decoding endpoint; retain the vendor-copy review gap rather than claiming all compression libraries are patched.
+
+The original images remain unchanged until separately approved replacements are built and inspected. Qualification in disposable AMD64 and emulated ARM64 containers is not native Oracle validation, a clean OS vulnerability scan, or acceptance of unresolved OS advisories. Native-host capability/mount checks and the remaining advisory review or explicit risk decisions are deployment prerequisites.
+
+## Restricted portfolio OS advisory disposition
+
+The remaining OS advisory review identified no additional immediate package upgrade for the qualified restricted profile beyond the six pinned backports. This is a scoped release assessment, not a claim that every installed component is unaffected. Preserve the per-advisory residual review evidence and reassess when inputs, native libraries or operator workflows change.
+
+Both web and worker must run non-root with a read-only root filesystem, `--cap-drop ALL` and `--security-opt no-new-privileges`, explicit writable data mounts, private PostgreSQL/Redis, and synthetic records only. Maintain the existing request/file/pixel limits. No visitor shell, arbitrary native-model loading, untrusted archive extraction/listing, remote MCP, generative fallback or Linux locale/environment configuration is exposed. These restrictions are required for the local-privilege and operator-only advisory disposition; image `USER node` alone is insufficient. Native Oracle host configuration remains to be verified before deployment.
+
+The pinned native image parser rejected benign SVG declarations selecting ISO-2022-CN-EXT, CP949, EUC-JISX0213 and SHIFT_JISX0213 in the focused review. This is evidence about those encoding paths, not a universal exclusion of every libc or native-code flaw. Debian backports do not establish the patch state of separately bundled vendor code. Keep those distinctions in fresh image scan results.

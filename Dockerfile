@@ -1,4 +1,7 @@
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS build
+COPY deployment/debian-security-packages.json /opt/stanza-build/deployment/debian-security-packages.json
+COPY scripts/install-debian-security.mjs /opt/stanza-build/scripts/install-debian-security.mjs
+RUN node /opt/stanza-build/scripts/install-debian-security.mjs
 WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 ENV NPM_CONFIG_LOGS_MAX=0
@@ -18,6 +21,9 @@ CMD ["--help"]
 
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS runtime
 ENV NODE_ENV=production PORT=3000
+COPY deployment/debian-security-packages.json /opt/stanza-build/deployment/debian-security-packages.json
+COPY scripts/install-debian-security.mjs /opt/stanza-build/scripts/install-debian-security.mjs
+RUN node /opt/stanza-build/scripts/install-debian-security.mjs
 WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 ENV NPM_CONFIG_LOGS_MAX=0

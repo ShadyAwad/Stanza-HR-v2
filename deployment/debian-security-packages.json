@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "distribution": "debian-bookworm",
+  "repository": "http://deb.debian.org/debian-security",
+  "baseImage": "node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+  "advisories": [
+    "DLA-4941-1",
+    "DLA-4946-1",
+    "DLA-4951-1"
+  ],
+  "packages": {
+    "amd64": [
+      {
+        "name": "libzstd1",
+        "version": "1.5.4+dfsg2-5+deb12u1",
+        "architecture": "amd64",
+        "sha256": "67dc1ee693e5c22b1a2be2bb70d8244b040836ce3f5dd79e006f7806bc3d9f1c",
+        "bytes": 290236,
+        "filename": "pool/updates/main/libz/libzstd/libzstd1_1.5.4+dfsg2-5+deb12u1_amd64.deb"
+      },
+      {
+        "name": "libpam0g",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "amd64",
+        "sha256": "2cc3411d70739d7f09ee8f1dd145903320294e36bf6bda3cb56dd25eb9a8505f",
+        "bytes": 92412,
+        "filename": "pool/updates/main/p/pam/libpam0g_1.5.2-6+deb12u3_amd64.deb"
+      },
+      {
+        "name": "libpam-modules",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "amd64",
+        "sha256": "70df6c0f65623896680c3b1199b980fdac9f2274bdfcb24685eca1100644db1d",
+        "bytes": 293236,
+        "filename": "pool/updates/main/p/pam/libpam-modules_1.5.2-6+deb12u3_amd64.deb"
+      },
+      {
+        "name": "libpam-modules-bin",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "amd64",
+        "sha256": "085074025fc11242d320d0aea861f614e075cf80a273024666b950ffe0411f51",
+        "bytes": 76004,
+        "filename": "pool/updates/main/p/pam/libpam-modules-bin_1.5.2-6+deb12u3_amd64.deb"
+      },
+      {
+        "name": "libpam-runtime",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "all",
+        "sha256": "7781327aaebee1fc215eeb280385385122a424b964169ca48763f26390aba509",
+        "bytes": 161408,
+        "filename": "pool/updates/main/p/pam/libpam-runtime_1.5.2-6+deb12u3_all.deb"
+      },
+      {
+        "name": "zlib1g",
+        "version": "1:1.2.13.dfsg-1+deb12u1",
+        "architecture": "amd64",
+        "sha256": "ad9f1ea0537a32c9eaecc619563a9db596a5dee33afce8393b1083f22d301e1d",
+        "bytes": 86880,
+        "filename": "pool/updates/main/z/zlib/zlib1g_1.2.13.dfsg-1+deb12u1_amd64.deb"
+      }
+    ],
+    "arm64": [
+      {
+        "name": "libzstd1",
+        "version": "1.5.4+dfsg2-5+deb12u1",
+        "architecture": "arm64",
+        "sha256": "2032e10b4dd01ec97d157aa1f6474efd6320bb70c6a7cae003e1b8eba3b566f8",
+        "bytes": 250676,
+        "filename": "pool/updates/main/libz/libzstd/libzstd1_1.5.4+dfsg2-5+deb12u1_arm64.deb"
+      },
+      {
+        "name": "libpam0g",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "arm64",
+        "sha256": "e473d380b9018bf483cc1f1414191f9b753e9c236e56fd18ddb2fe5b115f50e3",
+        "bytes": 91284,
+        "filename": "pool/updates/main/p/pam/libpam0g_1.5.2-6+deb12u3_arm64.deb"
+      },
+      {
+        "name": "libpam-modules",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "arm64",
+        "sha256": "12363acbcdd24d487cd9fca7ae641920ed53562e57623dfbdade8aea2c6ed41f",
+        "bytes": 288128,
+        "filename": "pool/updates/main/p/pam/libpam-modules_1.5.2-6+deb12u3_arm64.deb"
+      },
+      {
+        "name": "libpam-modules-bin",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "arm64",
+        "sha256": "85ef9de09c26c9f920b1375912251810184ec5414fc4018c93eb19c31b7cdc1f",
+        "bytes": 75356,
+        "filename": "pool/updates/main/p/pam/libpam-modules-bin_1.5.2-6+deb12u3_arm64.deb"
+      },
+      {
+        "name": "libpam-runtime",
+        "version": "1.5.2-6+deb12u3",
+        "architecture": "all",
+        "sha256": "7781327aaebee1fc215eeb280385385122a424b964169ca48763f26390aba509",
+        "bytes": 161408,
+        "filename": "pool/updates/main/p/pam/libpam-runtime_1.5.2-6+deb12u3_all.deb"
+      },
+      {
+        "name": "zlib1g",
+        "version": "1:1.2.13.dfsg-1+deb12u1",
+        "architecture": "arm64",
+        "sha256": "61477d8059daf1765683a73099cc17941e1970acb520fd238646dedf99eb16f6",
+        "bytes": 82944,
+        "filename": "pool/updates/main/z/zlib/zlib1g_1.2.13.dfsg-1+deb12u1_arm64.deb"
+      }
+    ]
+  }
+}

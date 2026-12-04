@@ -28,6 +28,17 @@ test('npm logs/cache hygiene and non-root maintenance defaults',async()=>{
  assert(maintenance.includes('DEMO_RECOVERY_DIRECTORY=/data/demo-recovery'));assert(maintenance.includes('chmod 700 /data/demo-recovery'));
 });
 
+test('Debian backports pin both architectures and reject unrelated package families',async()=>{
+ const docker=await readFile('Dockerfile','utf8'),manifest=JSON.parse(await readFile('deployment/debian-security-packages.json','utf8'));
+ assert.equal((docker.match(/RUN node \/opt\/stanza-build\/scripts\/install-debian-security.mjs/g)||[]).length,2);
+ const expected={libzstd1:'1.5.4+dfsg2-5+deb12u1',libpam0g:'1.5.2-6+deb12u3','libpam-modules':'1.5.2-6+deb12u3','libpam-modules-bin':'1.5.2-6+deb12u3','libpam-runtime':'1.5.2-6+deb12u3',zlib1g:'1:1.2.13.dfsg-1+deb12u1'};
+ for(const architecture of ['amd64','arm64']){
+  const packages=manifest.packages[architecture];assert.equal(packages.length,6);assert.deepEqual(Object.fromEntries(packages.map(p=>[p.name,p.version])),expected);
+  for(const p of packages){assert(['all',architecture].includes(p.architecture));assert.match(p.sha256,/^[a-f0-9]{64}$/);assert(Number.isInteger(p.bytes)&&p.bytes>0);assert(p.filename.startsWith('pool/updates/main/'));}
+ }
+ assert.equal(manifest.baseImage,'node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb');
+});
+
 test('Linux x64 installer with skip exits before network bootstrap',async()=>{
  // Execute the pinned installer under simulated Linux/x64 with every network module forbidden.
  const source=await readFile('node_modules/onnxruntime-node/script/install.js','utf8');let exited=false;
