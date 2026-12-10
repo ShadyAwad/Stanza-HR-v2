@@ -1,3 +1,4 @@
+import { Surface } from '../ui/Surface';
 import { Input, Select, Textarea } from '../ui/FormControls';
 import {
   AlertTriangle,
@@ -247,7 +248,7 @@ function Dialog({
             <h2 id={labelledBy} className="text-lg font-bold">{title}</h2>
             {description && <p className="mt-1 text-sm text-slate-500 dark:text-emerald-100/60">{description}</p>}
           </div>
-          <button type="button" onClick={onClose} className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:hover:bg-white/10" aria-label={closeLabel}>
+          <button type="button" onClick={onClose} className="stanza-close-action" aria-label={closeLabel}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -831,7 +832,7 @@ export function ExpensesPanel({
 
   return (
     <section data-tutorial-target="expenses-workspace" dir={isRtl ? 'rtl' : 'ltr'} className="min-w-0 space-y-5 overflow-x-hidden">
-      <header className="flex flex-col gap-4 rounded-2xl border border-emerald-500/15 bg-white/80 p-5 shadow-sm dark:bg-white/[0.035] sm:flex-row sm:items-center sm:justify-between">
+      <Surface module className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 stanza-accent-ink">
             <ReceiptText className="h-5 w-5" />
@@ -844,18 +845,18 @@ export function ExpensesPanel({
           <Plus className="h-4 w-4" />
           {t('expenses.newClaim')}
         </button>
-      </header>
+      </Surface>
 
       {successMessage && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-800 dark:text-emerald-200">
           <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" />{successMessage}</span>
-          <button type="button" onClick={() => setSuccessMessage('')} aria-label={t('expenses.dismiss')}><X className="h-4 w-4" /></button>
+          <button type="button" className="stanza-close-action" onClick={() => setSuccessMessage('')} aria-label={t('expenses.dismiss')}><X className="h-4 w-4" /></button>
         </div>
       )}
       {detailError && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-200">
           <span>{detailError}</span>
-          <button type="button" onClick={() => setDetailError('')} aria-label={t('expenses.dismiss')}><X className="h-4 w-4" /></button>
+          <button type="button" className="stanza-close-action" onClick={() => setDetailError('')} aria-label={t('expenses.dismiss')}><X className="h-4 w-4" /></button>
         </div>
       )}
 
@@ -866,7 +867,7 @@ export function ExpensesPanel({
         <SummaryCard label={t('expenses.summary.attention')} value={ownSummary.attention} icon={<AlertTriangle className="h-4 w-4" />} />
       </div>
 
-      <div className="rounded-2xl border border-emerald-500/15 bg-white/80 p-3 shadow-sm dark:bg-white/[0.035] sm:p-5">
+      <Surface module>
         <div role="tablist" aria-label={t('expenses.views')} onKeyDown={onTabKeyDown} className="flex max-w-full gap-1 overflow-x-auto border-b border-slate-200 pb-2 dark:border-emerald-500/10">
           {tabs.map((tab) => (
             <button
@@ -965,7 +966,7 @@ export function ExpensesPanel({
             {renderPagination(financePage, financeTotal, setFinancePage)}
           </div>
         )}
-      </div>
+      </Surface>
 
       {detailLoading && (
         <div className="fixed inset-0 z-[119] flex items-center justify-center bg-black/40" role="status">

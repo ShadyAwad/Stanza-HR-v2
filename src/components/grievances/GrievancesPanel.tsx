@@ -5,6 +5,7 @@ import { useLanguage } from '../../lib/LanguageContext';
 import { CASE_STATUSES, CASE_PRIORITIES, CASE_CATEGORIES, CASE_TRANSITIONS, type CaseStatus } from '../../lib/grievance-contract';
 import { GRIEVANCE_COPY } from '../../lib/grievance-copy';
 import { Input, Select, Textarea } from '../ui/FormControls';
+import { MessageSquare } from 'lucide-react';
 import { Surface } from '../ui/Surface';
 import './grievances.css';
 type Row = Record<string, any>;
@@ -12,9 +13,8 @@ const emptyFilters = { q: '', status: '', priority: '', department: '', assignee
 const emptyForm = { title: '', description: '', category: 'general', priority: 'normal', destinationDepartmentId: '', confidentiality: 'standard' };
 async function request(url: string, body?: unknown, method = 'POST', signal?: AbortSignal) { const response = await apiFetch(apiUrl('/api/grievances' + url), { method: body === undefined ? 'GET' : method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal }); const data = await response.json(); if (!response.ok)
     throw Object.assign(new Error(data.error || 'Request failed'), { code: data.code, status: response.status }); return data; }
-export default function GrievancesPanel({ user, onBack, onMutation, onEmailDraft, initialView = 'mine', initialCaseId }: {
+export default function GrievancesPanel({ user, onMutation, onEmailDraft, initialView = 'mine', initialCaseId }: {
     user: AuthUser;
-    onBack: () => void;
     onMutation?: () => void;
     onEmailDraft?: () => void;
     initialView?: 'mine' | 'inbox' | 'new';
@@ -69,7 +69,7 @@ export default function GrievancesPanel({ user, onBack, onMutation, onEmailDraft
     const date = (value: string) => new Date(value).toLocaleString(isRtl ? 'ar-EG' : 'en-GB');
     const fileControl = <label>{text('attachments')}<Input type="file" key={(selected || 'new') + revision} accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy || loading} onChange={e => setAttachment(e.target.files?.[0] || null)}/><small>{text('attachmentHelp')}</small></label>;
     return <section className="grievance-workspace" dir={isRtl ? 'rtl' : 'ltr'} aria-labelledby="grievance-heading" aria-busy={loading || busy}>
- <header className="grievance-toolbar"><div><h2 id="grievance-heading">{text(selected ? 'caseDetail' : view === 'new' ? 'newCase' : view)}</h2><p>{text(view === 'new' ? 'submitHelp' : 'accessHelp')}</p></div><button type="button" onClick={selected ? () => { setSelected(null); setError(''); } : onBack}>{selected ? text('back') : text('backProfile')}</button></header>
+ <header className="grievance-toolbar"><div><h2 id="grievance-heading" className="flex items-center gap-2"><MessageSquare aria-hidden="true" className="h-5 w-5 shrink-0 stanza-accent-ink"/>{text(selected ? 'caseDetail' : view === 'new' ? 'newCase' : view)}</h2><p>{text(view === 'new' ? 'submitHelp' : 'accessHelp')}</p></div>{selected && <button type="button" onClick={() => { setSelected(null); setError(''); }}>{text('back')}</button>}</header>
  <nav className="grievance-toolbar grievance-modes" aria-label={text('heading')}>{(['mine', ...(canInbox ? ['inbox'] : []), ...(canCreate ? ['new'] : [])] as const).map(v => <button key={v} type="button" aria-pressed={view === v && !selected} onClick={() => { setView(v as typeof view); setSelected(null); setPage(1); setError(''); }}>{text(v === 'new' ? 'newCase' : v)}</button>)}<button type="button" disabled={busy || loading} onClick={() => setRevision(n => n + 1)}>{text('refresh')}</button></nav>
  {error && <p role="alert" className="grievance-error">{error}</p>}{notice && <p role="status">{text('saved')}</p>}{loading && <p role="status">{text('loading')}</p>}
  {!selected && canCreate && view === 'new' && <Surface className="stanza-grievance-submission"><form className="grievance-form" onSubmit={e => { e.preventDefault(); void run(async () => { const data = await request('', { ...form, destinationDepartmentId: form.destinationDepartmentId || null }); setForm(emptyForm); setView('mine'); open(data.grievanceId); if (attachment) {

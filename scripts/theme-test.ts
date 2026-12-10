@@ -294,14 +294,17 @@ assert.doesNotMatch(customEditor, /setBackgroundPreset|localStorage|querySelecto
 console.log(`Custom contrast: minimum button ${lowestButton.toFixed(2)}:1, text ${lowestText.toFixed(2)}:1 across ${samples.length * 2} palettes`);
 console.log('Original preset snapshots, Custom contrast/persistence, light intensity, accessibility, and cross-role contracts passed');
 // Icon close styling is a scoped semantic contract, independent of preset values.
-const closeStart = css.indexOf('/* Close controls keep their hit target still;');
+const closeStart = css.indexOf('/* Canonical close control');
 assert(closeStart >= 0, 'Close-control contract must exist');
-const closeRules = css.slice(closeStart, css.indexOf('/* Interaction polish:', closeStart));
-assert.match(closeRules, /background: transparent !important/);
-assert.match(closeRules, /:hover \{ color: var\(--stanza-accent\) !important/);
+const closeRules = css.slice(closeStart, css.indexOf('.stanza-tutorial-drag-handle', closeStart));
+assert.match(closeRules, /background:\s*transparent/);
+assert.doesNotMatch(closeRules, /!important/);
+assert.match(closeRules, /min-inline-size:40px/);
+assert.match(closeRules, /stroke-width:1\.5/);
+assert.match(closeRules, /:hover\s*\{\s*color:\s*var\(--stanza-accent\)/);
 assert.match(closeRules, /scale\(1\.08\)/);
 assert.match(closeRules, /scale\(\.97\)/);
-assert.match(closeRules, /outline: 2px solid var\(--stanza-focus-ring\)/);
+assert.match(closeRules, /outline:\s*2px solid var\(--stanza-focus-ring\)/);
 assert.match(closeRules, /prefers-reduced-motion/);
 assert.doesNotMatch(closeRules, /transition:\s*all|emerald/);
 assert.ok(dashboard.includes('<PasskeyAction onClick={addPasskey}'), 'Passkey retains its WebAuthn handler');

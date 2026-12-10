@@ -18,6 +18,8 @@ import { validatePlannedBreaks } from '../lib/roster-breaks';
 import { Surface } from '../components/ui/Surface';
 import { WIDGETS, canUseWidget } from '../components/workspace-composer/widget-catalog';
 import { useNavigationHistory } from '../components/navigation/useNavigationHistory';
+import { demoLandingDestination } from '../components/workspace-composer/demo-workspace';
+import { moduleContinuityKey } from '../components/navigation/useModuleContinuity';
 import { useModuleContinuity } from '../components/navigation/useModuleContinuity';
 import { FontSizeControl } from '../components/ui/FontSizeControl';
 import { ComposerPreferencesProvider, useComposerPreferences } from '../components/workspace-composer/ComposerPreferences';
@@ -891,7 +893,12 @@ function useGeolocation() {
 }
 
 function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, initialRecognition, onRecognitionDisplayed, initialTab, restoredSession = false }: { user: AuthUser; onLogout: () => void; onShowDemoNotice: () => void; onUserUpdate: (user: AuthUser) => void; initialRecognition?: RecognitionCelebrationPayload | null; onRecognitionDisplayed?: () => void; initialTab?: 'assets'; restoredSession?: boolean }) {
-  const [activeTab, setActiveTab] = useState<DashboardTabId>(initialTab || 'geofence');
+  const composerPreferences = useComposerPreferences();
+  const [activeTab, setActiveTab] = useState<DashboardTabId>(()=>{
+    if(initialTab)return initialTab;
+    try{return demoLandingDestination(composerPreferences.firstUseDemo,window.location.search,window.history.state?.stanza,localStorage.getItem(moduleContinuityKey(user.tenantId,user.id)));}
+    catch{return 'geofence';}
+  });
   useEffect(() => {
     markDevPerformance('startup:dashboard-mounted', undefined, true);
   }, []);
@@ -902,6 +909,8 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     });
     return () => cancelAnimationFrame(frame);
   }, [activeTab]);
+  const rosterTabsRef = useRef<HTMLDivElement>(null);
+  const [rosterTabsOverflow, setRosterTabsOverflow] = useState(false);
   const [rosterSubview, setRosterSubview] = useState<'schedule' | 'swaps' | 'approvals' | 'leave' | 'goals'>('schedule');
   const [communicationsInitialView, setCommunicationsInitialView] = useState<'email' | 'meetings'>('email');
   const [expandedRosterDate, setExpandedRosterDate] = useState<string | null>(null);
@@ -912,6 +921,8 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
   const [assetCreateSignal, setAssetCreateSignal] = useState(0);
   const [organisationCommandView, setOrganisationCommandView] = useState<OrganisationPanelView | null>(null);
   const [organisationCommandSignal, setOrganisationCommandSignal] = useState(0);
+  const [composerClockSnapshot,setComposerClockSnapshot]=useState<any>(null);
+  const [composerClockError,setComposerClockError]=useState('');
   const [attendanceLocationStatus, setAttendanceLocationStatus] = useState<string>('');
   const [attendanceOnBreak, setAttendanceOnBreak] = useState(false);
   const [attendanceState, setAttendanceState] = useState<any>(null);
@@ -1452,6 +1463,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
   const canManageRoster = hasPermission(user, 'roster.manage');
   const canApproveShiftSwaps = hasPermission(user, 'roster.swap.approve') || hasPermission(user, 'roster.swap.manage');
+
   const canViewAllRosters = hasPermission(user, 'roster.view_all') || canManageRoster;
   const hasLeaveApproverAuthority = Boolean(user.permissions?.some((permission) => (
     permission === 'leave.approve' || permission === 'leave.manage' || permission === 'leave.view.scoped'
@@ -2228,7 +2240,6 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     return () => window.removeEventListener('keydown', handleCommandShortcut);
   }, [openCommandPalette, showCommandPalette]);
   const activeNavigationLabel = navigationItems.find((item) => item.active)?.label || t('dash.geoOp');
-  const composerPreferences = useComposerPreferences();
   const destination = navigationItems.find(item => item.active)?.id ?? activeTab;
   const continuity = useModuleContinuity({tenantId:user.tenantId,userId:user.id,restoredSession:restoredSession && !initialTab,
     availableIds:availableNavigationIds,activeId:destination,select:selectNavigationItem,capabilitiesReady:semanticCapsReady});
@@ -2240,6 +2251,20 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     if (value.startsWith('composer:')) { composerPreferences.dispatch({type:'select',id:value.slice(9)}); selectNavigationItem('composer'); }
     else selectNavigationItem(value as DashboardWorkspaceId);
   }, JSON.stringify([user.tenantId, user.id]), continuity.ready && semanticCapsReady);
+  useEffect(() => {
+    const list = rosterTabsRef.current;
+    if (!navigationHistory.ready || activeTab !== 'roster' || !list) return;
+    const reveal = () => {
+      setRosterTabsOverflow(list.scrollWidth > list.clientWidth + 1);
+      list.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({block:'nearest', inline:'nearest'});
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [navigationHistory.ready, activeTab, rosterSubview, isRtl, canApproveShiftSwaps]);
+
   const moduleWidgets = WIDGETS.filter(widget => (widget.module === destination || widget.additionalModules?.some(module=>module===destination)) && canUseWidget(user,widget));
   const framedModule = destination !== 'composer' && destination !== 'profile';
 
@@ -2466,7 +2491,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     if (clearMessage) setNotificationMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/notification-settings/me'), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl('/api/notification-settings/me'), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -2500,7 +2525,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setNotificationMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/notification-settings/me'), {
+      const res = await apiFetch(apiUrl('/api/notification-settings/me'), {
         method: 'PUT',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -2664,7 +2689,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setRosterLoading(true);
     try {
       const query = new URLSearchParams({ employeeId: selectedRosterEmployeeId, startDate: rosterStartDate, endDate: rosterEndDate });
-      const response = await fetch(apiUrl(`/api/roster/shifts?${query.toString()}`), { headers: rosterHeaders() });
+      const response = await apiFetch(apiUrl(`/api/roster/shifts?${query.toString()}`), { headers: rosterHeaders() });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Unable to load roster shifts.');
       const shifts = (data.shifts as Array<{
@@ -2775,7 +2800,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setClockInState('verifying');
     setClockMessage(attendanceLocationMode === 'required' ? t('dash.validatingGeofence') : (isRtl ? 'جار تسجيل الحضور' : 'Recording attendance'));
     try {
-        const res = await fetch(apiUrl('/api/clock-in'), {
+        const res = await apiFetch(apiUrl('/api/clock-in'), {
             method: 'POST',
             headers: payrollHeaders,
             body: JSON.stringify({
@@ -2830,7 +2855,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setClockMessage(t('dash.clockingOut'));
 
     try {
-      const res = await fetch(apiUrl('/api/clock-out'), {
+      const res = await apiFetch(apiUrl('/api/clock-out'), {
         method: 'POST',
         headers: rosterHeaders(),
         body: JSON.stringify({
@@ -2889,7 +2914,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       return;
     }
     try {
-      const response = await fetch(apiUrl(shift.id ? `/api/roster/shifts/${shift.id}` : '/api/roster/shifts'), {
+      const response = await apiFetch(apiUrl(shift.id ? `/api/roster/shifts/${shift.id}` : '/api/roster/shifts'), {
         method: shift.id ? 'PATCH' : 'POST',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -2989,7 +3014,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       'x-tenant-id': user.tenantId,
     };
     try {
-      const response = await fetch(apiUrl('/api/profile/avatar'), { method: 'POST', headers, body });
+      const response = await apiFetch(apiUrl('/api/profile/avatar'), { method: 'POST', headers, body });
       const data = await response.json();
       if (!response.ok || !data.success) {
         const message = data.code === 'IMAGE_TOO_LARGE'
@@ -3016,7 +3041,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setProfilePhotoSaving(true);
     setProfilePhotoMessage('');
     try {
-      const response = await fetch(apiUrl('/api/profile/avatar'), { method: 'DELETE', headers: payrollHeaders });
+      const response = await apiFetch(apiUrl('/api/profile/avatar'), { method: 'DELETE', headers: payrollHeaders });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(t('profile.couldNotProcessImage'));
       onUserUpdate({ ...user, profileImageUrl: null });
@@ -3038,6 +3063,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       const data = await readApiJson(res);
 
       if (res.ok && data.success) {
+        setComposerClockSnapshot(data);setComposerClockError('');
         const nextIsClockedIn = Boolean(data.isClockedIn);
         setIsClockedIn(nextIsClockedIn);
         if (data.recognition) setRecognition(data.recognition as RecognitionCelebrationPayload);
@@ -3054,18 +3080,25 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
           setLastClockAccuracy(null);
         }
       }
-    } catch {
+    } catch (error) {
+      setComposerClockSnapshot(null);setComposerClockError(error instanceof Error?error.message:'Attendance unavailable.');
       // Clock status is best-effort; explicit clock actions still show errors.
     }
   };
 
-  useEffect(() => {
-    loadClockStatus();
-  }, [hasAuthenticatedDashboardUser, user.id, user.tenantId, attendanceRevision]);
-
-
-  const previousClockTab=useRef(activeTab);
-  useEffect(()=>{if(previousClockTab.current!==activeTab&&activeTab==='geofence')void loadClockStatus();previousClockTab.current=activeTab;},[activeTab]);
+  const clockReadOwner=useRef<{identity:string;revision:number;onAttendance:boolean}|null>(null);
+  useEffect(()=>{
+    if(!hasAuthenticatedDashboardUser||!navigationHistory.ready)return;
+    // URL/history restoration can briefly visit a remembered module first.
+    // Read only after the existing navigation owner has settled its destination.
+    const restoredDestination=window.history.state?.stanza?.destination;
+    if(restoredDestination!==historyDestination&&!(restoredDestination==='composer'&&historyDestination.startsWith('composer:')))return;
+    const identity=JSON.stringify([user.tenantId,user.id]);
+    const previous=clockReadOwner.current,onAttendance=activeTab==='geofence';
+    const needsRead=!previous||previous.identity!==identity||previous.revision!==attendanceRevision||(onAttendance&&!previous.onAttendance);
+    clockReadOwner.current={identity,revision:attendanceRevision,onAttendance};
+    if(needsRead)void loadClockStatus();
+  },[hasAuthenticatedDashboardUser,user.id,user.tenantId,attendanceRevision,activeTab,historyDestination,navigationHistory.ready]);
 
   const loadBreakRequests = async (clearMessage = true) => {
     if (!hasAuthenticatedDashboardUser) return;
@@ -3076,7 +3109,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
     try {
       if (canViewOwnBreakRequests) {
-        const ownResponse = await fetch(apiUrl('/api/break-requests/me'), { headers: payrollHeaders });
+        const ownResponse = await apiFetch(apiUrl('/api/break-requests/me'), { headers: payrollHeaders });
         const ownData = await ownResponse.json();
 
         if (!ownResponse.ok || !ownData.success) {
@@ -3087,7 +3120,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       }
 
       if (canReviewBreakRequests) {
-        const pendingResponse = await fetch(apiUrl('/api/break-requests/pending'), { headers: payrollHeaders });
+        const pendingResponse = await apiFetch(apiUrl('/api/break-requests/pending'), { headers: payrollHeaders });
         const pendingData = await pendingResponse.json();
 
         if (!pendingResponse.ok || !pendingData.success) {
@@ -3129,7 +3162,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setBreakRequestMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/break-requests'), {
+      const res = await apiFetch(apiUrl('/api/break-requests'), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -3168,7 +3201,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setBreakRequestMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/break-requests/${requestId}/cancel`), {
+      const res = await apiFetch(apiUrl(`/api/break-requests/${requestId}/cancel`), {
         method: 'PATCH',
         headers: payrollHeaders,
       });
@@ -3201,7 +3234,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setBreakRequestMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/break-requests/${requestId}/review`), {
+      const res = await apiFetch(apiUrl(`/api/break-requests/${requestId}/review`), {
         method: 'PATCH',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -3239,7 +3272,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     if (clearMessage) setPasskeyMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/auth/passkeys'), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl('/api/auth/passkeys'), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -3274,7 +3307,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
     try {
       const { startRegistration } = await import('@simplewebauthn/browser');
-      const optionsResponse = await fetch(apiUrl('/api/auth/passkeys/register/options'), {
+      const optionsResponse = await apiFetch(apiUrl('/api/auth/passkeys/register/options'), {
         method: 'POST',
         headers: payrollHeaders,
       });
@@ -3285,7 +3318,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       }
 
       const credential = await startRegistration({ optionsJSON: optionsData.options });
-      const verifyResponse = await fetch(apiUrl('/api/auth/passkeys/register/verify'), {
+      const verifyResponse = await apiFetch(apiUrl('/api/auth/passkeys/register/verify'), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -3321,9 +3354,9 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
     try {
       const [rolesResponse, permissionsResponse, employeesResponse] = await Promise.all([
-        fetch(apiUrl('/api/roles'), { headers: payrollHeaders }),
-        fetch(apiUrl('/api/permissions'), { headers: payrollHeaders }),
-        fetch(apiUrl('/api/employees/role-assignments'), { headers: payrollHeaders }),
+        apiFetch(apiUrl('/api/roles'), { headers: payrollHeaders }),
+        apiFetch(apiUrl('/api/permissions'), { headers: payrollHeaders }),
+        apiFetch(apiUrl('/api/employees/role-assignments'), { headers: payrollHeaders }),
       ]);
       const rolesData = await rolesResponse.json();
       const permissionsData = await permissionsResponse.json();
@@ -3376,7 +3409,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setRoleMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/roles'), {
+      const res = await apiFetch(apiUrl('/api/roles'), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify(roleForm),
@@ -3413,7 +3446,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setRoleMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/employees/${employeeId}/roles`), {
+      const res = await apiFetch(apiUrl(`/api/employees/${employeeId}/roles`), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify({ roleId }),
@@ -3449,7 +3482,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setRoleMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/employees/${employeeId}/title`), {
+      const res = await apiFetch(apiUrl(`/api/employees/${employeeId}/title`), {
         method: 'PATCH',
         headers: payrollHeaders,
         body: JSON.stringify({ jobTitle: titleDrafts[employeeId] || null }),
@@ -3486,7 +3519,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
     try {
       const endpoint = canViewAllPayroll ? '/api/payroll' : '/api/payroll/me';
-      const res = await fetch(apiUrl(endpoint), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl(endpoint), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -3509,7 +3542,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setCompensationLoading(true);
 
     try {
-      const res = await fetch(apiUrl('/api/compensation-profiles'), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl('/api/compensation-profiles'), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -3548,7 +3581,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
     try {
       const endpoint = canManageLoans ? '/api/employee-loans' : '/api/employee-loans/me';
-      const res = await fetch(apiUrl(endpoint), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl(endpoint), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -3606,7 +3639,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setPayrollMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/compensation-profiles/${compensationForm.employeeId}`), {
+      const res = await apiFetch(apiUrl(`/api/compensation-profiles/${compensationForm.employeeId}`), {
         method: 'PUT',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -3647,7 +3680,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setPayrollMessage('');
 
     try {
-      const res = await fetch(apiUrl('/api/employee-loans'), {
+      const res = await apiFetch(apiUrl('/api/employee-loans'), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify({
@@ -3698,7 +3731,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setPayrollMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/employee-loans/${loanId}/status`), {
+      const res = await apiFetch(apiUrl(`/api/employee-loans/${loanId}/status`), {
         method: 'PATCH',
         headers: payrollHeaders,
         body: JSON.stringify({ status }),
@@ -3737,7 +3770,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setPayrollMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/payroll/${recordId}/status`), {
+      const res = await apiFetch(apiUrl(`/api/payroll/${recordId}/status`), {
         method: 'PATCH',
         headers: payrollHeaders,
         body: JSON.stringify({ status }),
@@ -3799,7 +3832,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     }
 
     try {
-      const res = await fetch(apiUrl('/api/payroll/run'), {
+      const res = await apiFetch(apiUrl('/api/payroll/run'), {
         method: 'POST',
         headers: payrollHeaders,
         body: JSON.stringify(payrollPayload),
@@ -3839,7 +3872,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setPayrollMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/payroll/${recordId}/pdf`), {
+      const res = await apiFetch(apiUrl(`/api/payroll/${recordId}/pdf`), {
         headers: payrollHeaders,
       });
 
@@ -3924,7 +3957,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     }
 
     try {
-      const res = await fetch(apiUrl('/api/company-feed'), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl('/api/company-feed'), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -3947,7 +3980,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setAdminFeedLoading(true);
 
     try {
-      const res = await fetch(apiUrl('/api/company-feed/admin'), { headers: payrollHeaders });
+      const res = await apiFetch(apiUrl('/api/company-feed/admin'), { headers: payrollHeaders });
       const data = await res.json();
 
       if (res.ok && data.success) {
@@ -4026,7 +4059,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
         setFeedMessage(t('dash.feedDraftSaveBeforePublish'));
         return;
       }
-      const submission = await feedSubmissionController.run((submissionSignal) => executeFeedSubmission<FeedPost>((requestSignal) => fetch(apiUrl('/api/company-feed/posts'), {
+      const submission = await feedSubmissionController.run((submissionSignal) => executeFeedSubmission<FeedPost>((requestSignal) => apiFetch(apiUrl('/api/company-feed/posts'), {
           method: 'POST',
           headers: payrollHeaders,
           signal: requestSignal,
@@ -4086,7 +4119,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
     setFeedMessage('');
 
     try {
-      const res = await fetch(apiUrl(`/api/company-feed/posts/${postId}/status`), {
+      const res = await apiFetch(apiUrl(`/api/company-feed/posts/${postId}/status`), {
         method: 'PATCH',
         headers: payrollHeaders,
         body: JSON.stringify({ status }),
@@ -4857,16 +4890,16 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
           {tutorialsAutoStart ? t('dash.on') : t('dash.off')}
         </button>
       </div>
-      {tutorialController && <Suspense fallback={<div className="min-h-48 rounded-lg bg-emerald-500/5" />}>
+      <Suspense fallback={<div className="min-h-48 rounded-lg bg-emerald-500/5" />}>
         <HelpCenter
           context={tutorialContext}
-          tutorials={tutorialController.tutorials}
+          tutorials={tutorialController?.tutorials ?? []}
           completedTutorials={completedTutorials}
           requestedArticleId={requestedHelpArticleId}
           requestVersion={helpOpenSignal}
           onStartTutorial={(tutorialId) => {
             setShowControlCenter(false);
-            window.setTimeout(() => tutorialController.start(tutorialId), 220);
+            window.setTimeout(() => tutorialController?.start(tutorialId), 220);
           }}
           onOpenModule={(moduleId) => {
             setShowControlCenter(false);
@@ -4874,7 +4907,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
           }}
           onHelpAction={handleTutorialHelpAction}
         />
-      </Suspense>}
+      </Suspense>
       <button type="button" onClick={() => tutorialController?.reset()} className="stanza-preference-control min-h-10 border border-emerald-500/20 bg-white px-3 text-xs font-bold text-neutral-700 outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:bg-black/40 dark:text-emerald-100">
         {t('tutorial.reset')}
       </button>
@@ -4970,6 +5003,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 </div>
 
       <DashboardNavigation
+        releaseOwner={`${user.tenantId}:${user.id}`}
         searchCommands={commandPaletteCommands}
         items={navigationItems}
         moduleUsage={moduleUsage}
@@ -5395,7 +5429,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
       <PrivacyPolicyModal open={showPrivacyPolicy} onClose={() => setShowPrivacyPolicy(false)} />
 
       <main data-tutorial-target={getTutorialModuleTarget(showPayrollPanel ? 'payroll' : showGrievancesPanel ? 'grievances' : showResignationsPanel ? 'resignations' : activeTab)} className="min-w-0 w-full max-w-full flex-1 flex flex-col px-3 pb-[calc(88px+env(safe-area-inset-bottom))] pt-[calc(0.75rem+env(safe-area-inset-top))] md:p-4 lg:p-5 z-10 overflow-y-auto overflow-x-hidden">
-        {continuity.ready && <ActiveModuleRenderProbe module={showPayrollPanel ? 'payroll' : showGrievancesPanel ? 'grievances' : showResignationsPanel ? 'resignations' : activeTab} />}
+        {navigationHistory.ready && <ActiveModuleRenderProbe module={showPayrollPanel ? 'payroll' : showGrievancesPanel ? 'grievances' : showResignationsPanel ? 'resignations' : activeTab} />}
         {continuity.resume && <aside data-module-resume dir={isRtl?'rtl':'ltr'} aria-label={isRtl?'متابعة العمل':'Resume work'} className="mb-3 flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-[var(--stanza-border-default)] bg-[var(--stanza-surface-elevated)] p-3 text-sm text-[var(--stanza-text-primary)]">
           <span className="min-w-0 flex-1 basis-full sm:basis-auto">{isRtl?'هل تريد المتابعة من حيث توقفت؟':'Continue where you left off?'} <strong>{navigationItems.find(item=>item.id===continuity.resume)?.label}</strong></span>
           <button type="button" className="stanza-secondary-action stanza-control-compact" onClick={continuity.continuePrevious}>{isRtl?'متابعة':'Continue'}</button>
@@ -5422,10 +5456,10 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
             <h1 className="flex min-w-0 flex-wrap items-center gap-2 text-xl font-bold tracking-tight text-slate-900 dark:text-white md:flex-nowrap">
               <BrandWordmark neon />
               <span
-                title={activeNavigationLabel}
+                title={navigationHistory.ready ? activeNavigationLabel : undefined}
                 className={cn("hidden min-w-0 shrink truncate whitespace-nowrap text-sm font-semibold text-slate-600 dark:text-emerald-100/75 md:inline", isRtl && "font-arabic")}
               >
-                {activeNavigationLabel}
+                {navigationHistory.ready ? activeNavigationLabel : (isRtl ? 'جار التحميل…' : 'Loading…')}
               </span>
               <span className="hidden shrink-0 whitespace-nowrap rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs uppercase stanza-accent-ink stanza-accent-fill sm:inline-block">{t('dash.elitePortal')}</span>
             </h1>
@@ -5632,33 +5666,34 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                     </button>
                 </div>}
 
-                <Surface variant={composerPreferences.state.surface} className={framedModule ? 'stanza-module-frame space-y-4' : 'contents border-0'} data-module-surface={framedModule || undefined}>
+                <div className="stanza-module-viewport space-y-4" data-module-surface={composerPreferences.state.surface} data-module={navigationHistory.ready ? destination : undefined} aria-busy={!navigationHistory.ready}>
+                {!navigationHistory.ready ? <p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p> : <>
                 {/* Tab Contents */}
-                {activeTab === 'communications' && canViewCommunications && <Suspense fallback={<p>Loading Communications...</p>}><CommunicationsPanel initialView={communicationsInitialView} /></Suspense>}
-                {activeTab === 'composer' && <Suspense fallback={<p>Loading Workspace Composer…</p>}><WorkspaceComposer modules={navigationItems} user={user} onOpen={(id,widgetId)=>{selectNavigationItem(id);if(widgetId==='goals')setRosterSubview('goals');if(widgetId==='leave')setRosterSubview('leave');}} /></Suspense>}
+                {activeTab === 'communications' && canViewCommunications && <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}><CommunicationsPanel initialView={communicationsInitialView} /></Suspense>}
+                {activeTab === 'composer' && <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}><WorkspaceComposer modules={navigationItems} user={user} onSearch={()=>openCommandPalette()} attendanceSource={{data:composerClockSnapshot,error:composerClockError,refresh:()=>{void loadClockStatus();}}} onOpen={(id,widgetId)=>{selectNavigationItem(id);if(widgetId==='goals')setRosterSubview('goals');if(widgetId==='leave')setRosterSubview('leave');}} /></Suspense>}
                 {activeTab === 'hiring' && canViewHiring && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <HiringPanel onOnboardingNavigate={selectNavigationItem} openCandidateId={hiringCandidateId} user={user} onRefreshAttentionCounts={refreshAttentionCounts} openCreateSignal={hiringCreateSignal} />
                   </Suspense>
                 )}
                 {activeTab === 'performance' && canViewPerformance && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <PerformancePanel user={user} />
                   </Suspense>
                 )}
-                {((activeTab==='semanticIntelligence'&&canViewSemantic)||(activeTab==='semanticPlatform'&&canViewSemanticPlatform))&&<Suspense fallback={<div aria-live="polite">{lang==='ar'?'جار التحميل…':'Loading…'}</div>}><SemanticIntelligencePanel key={activeTab} platform={activeTab==='semanticPlatform'}/></Suspense>}
+                {((activeTab==='semanticIntelligence'&&canViewSemantic)||(activeTab==='semanticPlatform'&&canViewSemanticPlatform))&&<Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}><SemanticIntelligencePanel key={activeTab} platform={activeTab==='semanticPlatform'}/></Suspense>}
                 {activeTab === 'organisation' && canViewOrganisation && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <OrganisationPanel canEditPeople={Boolean(user.permissions?.includes('hierarchy.manage'))} initialView={organisationCommandView} openViewSignal={organisationCommandSignal} />
                   </Suspense>
                 )}
                 {activeTab === 'locations' && canViewLocations && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <LocationsPanel />
                   </Suspense>
                 )}
                 {activeTab === 'expenses' && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <ExpensesPanel
                       user={user}
                       deepLink={expenseDeepLink}
@@ -5667,40 +5702,36 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                   </Suspense>
                 )}
                 {false && activeTab === 'roster' && rosterSubview === 'swaps' && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <ShiftSwapsPanel employeeId={user.id} />
                   </Suspense>
                 )}
                 {false && activeTab === 'roster' && rosterSubview === 'approvals' && canApproveShiftSwaps && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}><ShiftSwapApprovalsPanel /></Suspense>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}><ShiftSwapApprovalsPanel /></Suspense>
                 )}
                 {activeTab === 'liveEmployees' && canViewLiveEmployees && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <LiveEmployeesPanel />
                   </Suspense>
                 )}
                 {activeTab === 'audit' && canViewAudit && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <AuditTrailPanel />
                   </Suspense>
                 )}
                 {activeTab === 'sessionCenter' && canManageSessions && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
-                    <div className="stanza-generic-surface rounded-2xl border p-4 shadow-xl">
-                      <SessionCenterPanel />
-                    </div>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
+                    <SessionCenterPanel />
                   </Suspense>
                 )}
-                {activeTab === 'support' && <Suspense fallback={<p>Loading…</p>}><SupportPanel prefill={supportPrefill} onPrefillConsumed={()=>setSupportPrefill(undefined)}/></Suspense>}
+                {activeTab === 'support' && <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}><SupportPanel prefill={supportPrefill} onPrefillConsumed={()=>setSupportPrefill(undefined)}/></Suspense>}
                 {activeTab === 'assets' && canViewAssets && (
-                  <Suspense fallback={<div className="min-h-[420px] animate-pulse rounded-xl border border-emerald-500/15 bg-emerald-500/5" />}>
+                  <Suspense fallback={<p className="stanza-module-loading" role="status">{isRtl ? 'جار التحميل…' : 'Loading…'}</p>}>
                     <AssetsPanel user={user} openCreateSignal={assetCreateSignal} />
                   </Suspense>
                 )}
                 {activeTab === 'geofence' && (
-                    <div
-                      className="stanza-workspace-enter geo-operations-content dashboard-workspace-content relative flex min-h-[calc(100dvh-145px)] w-full max-w-full flex-col items-center justify-start overflow-hidden rounded-2xl border border-emerald-500/15 bg-white p-3 text-center shadow-xl backdrop-blur-sm dark:border-emerald-500/20 dark:bg-[#0a1a17]/90 md:min-h-0 md:p-4"
-                    >
+                    <Surface module className="geo-operations-content dashboard-workspace-content relative flex min-h-[calc(100dvh-145px)] w-full max-w-full flex-col items-center justify-start overflow-hidden text-center md:min-h-0">
                        <div className="stanza-surface-wash absolute inset-0 transition-colors pointer-events-none"></div>
                        <div className="w-full flex items-start justify-between mb-4 z-10 relative">
                            <div className={cn("flex flex-col gap-1", isRtl ? "items-end text-right" : "items-start text-left")}>
@@ -5791,11 +5822,11 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                            )}
                          </div>
                        </div>
-                    </div>
+                    </Surface>
                 )}                
 
                 {activeTab === 'roster' && (
-                  <section data-tutorial-target="roster-tabs" className="mb-4 overflow-hidden rounded-2xl border border-emerald-500/15 bg-white/80 shadow-xl backdrop-blur-sm dark:bg-[#0a1a17]/55" dir={isRtl ? 'rtl' : 'ltr'}>
+                  <Surface module data-tutorial-target="roster-tabs" className="stanza-module-panel--flush overflow-hidden" dir={isRtl ? 'rtl' : 'ltr'}>
                     <div className="flex flex-col gap-3 border-b border-emerald-500/15 p-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-emerald-50"><Calendar className="stanza-accent-ink h-5 w-5 " />{t('dash.rosterHub')}</h2>
@@ -5803,15 +5834,15 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                       </div>
                       <div className="flex items-center gap-2">
                         {rosterSubview === 'schedule' && canManageRoster && <span className="stanza-accent-ink stanza-accent-fill inline-flex items-center gap-1 rounded border border-emerald-500/20 px-2 py-1 text-[10px] font-bold uppercase tracking-widest "><Save className="h-3 w-3" />{lang === 'ar' ? 'أوقات الوردية تُحفظ تلقائياً' : 'Shift times auto-save'}</span>}
-                        {(rosterSubview === 'leave' || rosterSubview === 'schedule') && <button type="button" onClick={openLeaveRequestFlow} className="stanza-primary-action rounded bg-emerald-500 px-3 py-2 text-xs font-bold text-black">{t('dash.applyLeave')}</button>}
+                        {rosterSubview === 'schedule' && <button type="button" onClick={openLeaveRequestFlow} className="stanza-primary-action rounded bg-emerald-500 px-3 py-2 text-xs font-bold text-black">{t('dash.applyLeave')}</button>}
                       </div>
                     </div>
-                    <div role="tablist" aria-label={t('dash.rosterHub')} className="flex max-w-full gap-1 overflow-x-auto p-2" onKeyDown={(event) => {
+                    <div ref={rosterTabsRef} role="tablist" aria-label={t('dash.rosterHub')} aria-describedby={rosterTabsOverflow ? "roster-tabs-scroll-hint" : undefined} className="stanza-tab-list p-2" onKeyDown={(event) => {
                       const views = canApproveShiftSwaps ? ['schedule', 'swaps', 'approvals', 'leave', 'goals'] as const : ['schedule', 'swaps', 'leave', 'goals'] as const;
                       const current = views.indexOf(rosterSubview as never);
                       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return;
                       event.preventDefault();
-                      const next = event.key === 'Home' ? 0 : event.key === 'End' ? views.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + views.length) % views.length;
+                      const next = event.key === 'Home' ? 0 : event.key === 'End' ? views.length - 1 : (current + (event.key === 'ArrowRight' ? (isRtl ? -1 : 1) : (isRtl ? 1 : -1)) + views.length) % views.length;
                       setRosterSubview(views[next] as typeof rosterSubview);
                       (event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next])?.focus();
                     }}>
@@ -5819,12 +5850,13 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                         ['schedule', t('dash.weekView')],
                         ['swaps', lang === 'ar' ? 'تبديل المناوبات' : 'My Swaps'],
                         ...(canApproveShiftSwaps ? [['approvals', lang === 'ar' ? 'الموافقات' : 'Approvals']] : []),
-                        ['leave', t('dash.applyLeave')],
+                        ['leave', t('dash.leave')],
                         ['goals', t('rosterGoals.title')],
-                      ] as Array<[typeof rosterSubview, string]>).map(([view, label]) => <button key={view} type="button" role="tab" aria-selected={rosterSubview === view} data-selected={rosterSubview === view} tabIndex={rosterSubview === view ? 0 : -1} onClick={() => recordDevInteraction(view === 'goals' ? 'roster-goals-tab' : `roster-tab:${view}`, () => setRosterSubview(view))} className={cn('stanza-interactive-control min-h-10 shrink-0 rounded border border-transparent px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400', rosterSubview !== view && 'text-slate-500 dark:text-emerald-100/60')}>{label}</button>)}
+                      ] as Array<[typeof rosterSubview, string]>).map(([view, label]) => <button key={view} type="button" role="tab" id={`roster-tab-${view}`} aria-controls={`roster-panel-${view}`} aria-selected={rosterSubview === view} data-selected={rosterSubview === view} tabIndex={rosterSubview === view ? 0 : -1} onClick={() => recordDevInteraction(view === 'goals' ? 'roster-goals-tab' : `roster-tab:${view}`, () => setRosterSubview(view))} className={cn('stanza-interactive-control min-h-10 shrink-0 rounded border border-transparent px-3 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400', rosterSubview !== view && 'text-slate-500 dark:text-emerald-100/60')}>{label}</button>)}
                     </div>
+                    {rosterTabsOverflow && <p id="roster-tabs-scroll-hint" className="stanza-tab-scroll-hint"><span aria-hidden="true">↔</span>{isRtl ? 'مرّر لعرض التبويبات أو استخدم مفاتيح الأسهم' : 'Scroll for more tabs or use arrow keys'}</p>}
                     {rosterSubview === 'leave' && (
-                      <div role="tabpanel">
+                      <div role="tabpanel" id="roster-panel-leave" aria-labelledby="roster-tab-leave">
                         <Suspense fallback={<div className="min-h-72 animate-pulse bg-emerald-500/5" />}>
                           <LeaveWorkspace
                             openRequestSignal={leaveRequestSignal}
@@ -5841,29 +5873,17 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                         </Suspense>
                       </div>
                     )}
-                    {rosterSubview === 'swaps' && <div role="tabpanel"><Suspense fallback={<div className="min-h-72 animate-pulse bg-emerald-500/5" />}><ShiftSwapsPanel employeeId={user.id} /></Suspense></div>}
-                    {rosterSubview === 'approvals' && canApproveShiftSwaps && <div role="tabpanel"><Suspense fallback={<div className="min-h-72 animate-pulse bg-emerald-500/5" />}><ShiftSwapApprovalsPanel /></Suspense></div>}
-                    {rosterSubview === 'goals' && <div role="tabpanel" data-tutorial-target="roster-goals"><Suspense fallback={<div className="min-h-72 bg-emerald-500/5" />}><RosterGoalsPanel employeeId={selectedRosterEmployeeId} weekStart={rosterGoalWeekStart} /></Suspense></div>}
-                  </section>
+                    {rosterSubview === 'swaps' && <div role="tabpanel" id="roster-panel-swaps" aria-labelledby="roster-tab-swaps"><Suspense fallback={<div className="min-h-72 animate-pulse bg-emerald-500/5" />}><ShiftSwapsPanel employeeId={user.id} /></Suspense></div>}
+                    {rosterSubview === 'approvals' && canApproveShiftSwaps && <div role="tabpanel" id="roster-panel-approvals" aria-labelledby="roster-tab-approvals"><Suspense fallback={<div className="min-h-72 animate-pulse bg-emerald-500/5" />}><ShiftSwapApprovalsPanel /></Suspense></div>}
+                    {rosterSubview === 'goals' && <div role="tabpanel" id="roster-panel-goals" aria-labelledby="roster-tab-goals" data-tutorial-target="roster-goals"><Suspense fallback={<div className="min-h-72 bg-emerald-500/5" />}><RosterGoalsPanel employeeId={selectedRosterEmployeeId} weekStart={rosterGoalWeekStart} /></Suspense></div>}
+                  </Surface>
                 )}
 
                 {activeTab === 'roster' && rosterSubview === 'schedule' && (
-                    <div className="stanza-workspace-enter bg-white dark:bg-[#0a1a17]/40 border border-emerald-500/15 dark:border-emerald-500/10 rounded-2xl flex flex-col overflow-hidden backdrop-blur-sm shadow-xl min-h-[320px]">
+                    <Surface module role="tabpanel" id="roster-panel-schedule" aria-labelledby="roster-tab-schedule" className="stanza-module-panel--flush flex min-h-[320px] flex-col overflow-hidden">
                        <div className="border-b border-emerald-500/15 p-4 dark:border-emerald-500/10">
-                         <div className="flex flex-wrap items-center justify-end gap-2">
-                           <div className="flex flex-wrap items-center gap-2">
-                             <span className="stanza-accent-ink stanza-accent-fill rounded border border-emerald-200 px-3 py-1 text-xs font-bold uppercase dark:border-emerald-500/20 ">{t('dash.weekView')}</span>
-                             {canManageRoster && (
-                               <span className="stanza-accent-ink stanza-accent-fill inline-flex items-center gap-1 px-3 py-1 text-xs rounded border border-emerald-200 dark:border-emerald-500/20 font-bold uppercase">
-                                 <Save className="h-3 w-3" />
-                                 {lang === 'ar' ? 'أوقات الوردية تُحفظ تلقائياً' : 'Shift times auto-save'}
-                               </span>
-                             )}
-                           </div>
-                         </div>
-
                          {canManageRoster && (
-                           <div className="mt-4 flex flex-col gap-3 border-t border-emerald-500/10 pt-3 lg:flex-row lg:items-end lg:justify-between">
+                           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                              <div className="flex flex-wrap items-center gap-2">
                                <button type="button" onClick={() => moveRosterRange(-1)} className="rounded border border-emerald-500/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-emerald-700 transition hover:border-emerald-400 dark:text-emerald-300">{t('dash.previousWeek')}</button>
                                <button type="button" onClick={resetRosterToThisWeek} className="rounded border border-emerald-500/20 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-emerald-700 transition hover:border-emerald-400 dark:text-emerald-300">{t('dash.thisWeek')}</button>
@@ -6036,7 +6056,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                        </Suspense>
                        </>
                        )}
-                    </div>
+                    </Surface>
                 )}
 
                 {pendingRosterSave && (
@@ -6065,7 +6085,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                 {activeTab === 'feed' && (
                   <CompanyFeedBoundary onDiscardLocal={feedDraft.clearLocal}>
 
-                   <div className="stanza-workspace-enter bg-white dark:bg-[#0a1a17]/90 border border-emerald-500/15 dark:border-emerald-500/20 rounded-2xl p-4 shadow-xl backdrop-blur-sm min-h-[320px]">
+                   <Surface module className="min-h-[320px]">
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
@@ -6262,36 +6282,29 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                           </div>
                         </details>
                       )}
-                   </div>
+                   </Surface>
                   </CompanyFeedBoundary>
                 )}
 
                 {(activeTab === 'profile' || activeTab === 'resignations') && (
-                   <div className="stanza-workspace-enter bg-white dark:bg-[#0a1a17]/90 border border-emerald-500/15 dark:border-emerald-500/20 rounded-2xl p-4 shadow-xl backdrop-blur-sm min-h-[320px]">
-                      <div className="flex items-center gap-3 mb-5">
+                   <Surface module className="min-h-[320px]">
+                      {!showResignationsPanel && !showGrievancesPanel && !showPayrollPanel && <div className="flex items-center gap-3 mb-4">
                           <User className="stanza-accent-ink w-7 h-7 " />
                           <div>
                             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{profilePanelHeading}</h2>
                             <p className="stanza-module-eyebrow text-xs font-mono uppercase tracking-widest">{profilePanelSubtitle}</p>
                           </div>
-                      </div>
+                      </div>}
 
                       {showPayrollPanel ? (
                         <div className="space-y-4">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                              <h3 className="text-sm font-bold uppercase tracking-widest text-slate-800 dark:text-slate-200">{t('profile.payroll')}</h3>
+                              <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-slate-800 dark:text-slate-200"><DollarSign aria-hidden="true" className="h-5 w-5 shrink-0 stanza-accent-ink"/>{t('profile.payroll')}</h3>
                               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                                 {canViewAllPayroll || canRunPayroll ? t('dash.payrollSubtitleAdmin') : t('dash.payrollSubtitleSelf')}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowPayrollPanel(false)}
-                              className="rounded-lg border border-emerald-500/15 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-neutral-600 transition hover:border-emerald-300 hover:text-emerald-700 dark:border-emerald-500/15 dark:text-emerald-100/60"
-                            >
-                              {t('dash.back')}
-                            </button>
                           </div>
 
                           <p className="flex gap-2 rounded-lg border border-emerald-500/10 bg-black/15 px-3 py-2 text-[10px] leading-4 text-neutral-500 dark:text-emerald-100/45">
@@ -6755,7 +6768,6 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                             user={user}
                             isOffline={isOffline}
                             canViewAssets={canViewAssets}
-                            onBack={() => setShowResignationsPanel(false)}
                             onViewAssets={() => {
                               setActiveTab('assets');
                               setShowResignationsPanel(false);
@@ -6764,7 +6776,7 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
                           />
                         </Suspense>
                       ) : showGrievancesPanel ? (
- <Suspense fallback={<p role="status">{isRtl ? 'جار تحميل القضايا…' : 'Loading cases…'}</p>}><GrievancesPanel user={user} initialView={grievancesInitialView} initialCaseId={grievanceCaseId} onBack={()=>setShowGrievancesPanel(false)} onMutation={refreshAttentionCounts} onEmailDraft={()=>selectNavigationItem('communications')}/></Suspense>
+ <Suspense fallback={<p role="status">{isRtl ? 'جار تحميل القضايا…' : 'Loading cases…'}</p>}><GrievancesPanel user={user} initialView={grievancesInitialView} initialCaseId={grievanceCaseId} onMutation={refreshAttentionCounts} onEmailDraft={()=>selectNavigationItem('communications')}/></Suspense>
                       ) : (
                       <div className="people-self-profile grid grid-cols-1 md:grid-cols-2 gap-3">
                          <header className="md:col-span-2 min-w-0 border-b border-emerald-500/15 pb-4">
@@ -7000,10 +7012,11 @@ function DashboardContent({ user, onLogout, onShowDemoNotice, onUserUpdate, init
 
                       </div>
                       )}
-                   </div>
+                   </Surface>
                 )}
 
-                </Surface>
+                </>}
+                </div>
             </div>
 
         </div>

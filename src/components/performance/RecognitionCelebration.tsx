@@ -22,7 +22,7 @@ export function RecognitionCelebration({ recognition, onClose }: { recognition: 
     <section role="dialog" aria-modal="true" aria-labelledby="recognition-title" dir={isRtl ? 'rtl' : 'ltr'} className="relative w-full max-w-md overflow-hidden rounded-xl border border-emerald-400/30 bg-neutral-950 p-6 text-center shadow-2xl shadow-emerald-950/40">
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-emerald-500/10" />
       <div className="performance-confetti pointer-events-none absolute inset-0" aria-hidden="true">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--piece': index } as React.CSSProperties} />)}</div>
-      <button type="button" onClick={onClose} aria-label="Close" className="absolute end-3 top-3 rounded-md p-1 text-emerald-100/60 hover:bg-emerald-500/10 hover:text-emerald-50"><X className="h-4 w-4" /></button>
+      <button type="button" onClick={onClose} aria-label={isRtl?'إغلاق':'Close'} className="stanza-close-action absolute end-3 top-3"><X className="h-4 w-4" /></button>
       <Award className="relative mx-auto h-10 w-10 text-emerald-400" />
       <h2 id="recognition-title" className="relative mt-4 text-xl font-bold text-emerald-50">{recognition.title}</h2>
       <p className="relative mt-2 text-sm text-emerald-100/75">{lang === 'ar' ? 'تهانينا! تم اختيارك موظف الشهر.' : "Congratulations! You've been recognised as Employee of the Month."}</p>

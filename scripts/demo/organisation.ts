@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import {PUBLIC_DEMO_PASSWORD} from '../../src/lib/demo-personas';
 import {seedDemoTenantAdmin} from './admin-persona';
 import { PERMISSION_REGISTRY, validatePermissionKeys } from '../../src/server/organisation/permission-registry';
 import { employeeFixtures, emailFor, COMPANY, demoAmount, type DemoContext } from './core';
@@ -39,12 +40,21 @@ export async function seedOrganisation(ctx: DemoContext) {
         throw new Error('DEMO_PASSWORD must contain at least 12 characters for new demo employees.');
     const hash = await bcrypt.hash(password, 12);
     for (const [key, name, department, title, role, , salary] of employeeFixtures) {
+        const publicShortcut = ['admin', 'manager', 'employee'].includes(key);
+        const personaHash = publicShortcut ? await bcrypt.hash(PUBLIC_DEMO_PASSWORD, 12) : hash;
         const existing = await client.query('SELECT id FROM employees WHERE tenant_id=$1 AND email=$2', [t, emailFor(key)]);
         let id = existing.rows[0]?.id;
         if (!id)
-            id = await ctx.row('employees', key, { full_name: name, email: emailFor(key), password_hash: hash, role: key === 'admin' ? 'employee' : role, job_title: title, created_at: ctx.time(key === 'new' ? -6 : -540), is_active: key !== 'former', employment_status: key === 'former' ? 'terminated' : 'active' });
+            id = await ctx.row('employees', key, { full_name: name, email: emailFor(key), password_hash: personaHash, role: key === 'admin' ? 'employee' : role, job_title: title, created_at: ctx.time(key === 'new' ? -6 : -540), is_active: key !== 'former', employment_status: key === 'former' ? 'terminated' : 'active' });
         else
             await client.query('UPDATE employees SET full_name=$3,role=$4,job_title=$5,is_active=$6,employment_status=$7 WHERE tenant_id=$1 AND id=$2', [t, id, name, key === 'admin' ? 'employee' : role, title, key !== 'former', key === 'former' ? 'terminated' : 'active']);
+        // Only the three explicitly public shortcuts share the public credential.
+        // Other synthetic employees retain their private provisioning passwords.
+        if (publicShortcut) {
+            const current = (await client.query('SELECT password_hash FROM employees WHERE tenant_id=$1 AND id=$2', [t,id])).rows[0];
+            if (!await bcrypt.compare(PUBLIC_DEMO_PASSWORD,current.password_hash))
+                await client.query('UPDATE employees SET password_hash=$3 WHERE tenant_id=$1 AND id=$2', [t,id,personaHash]);
+        }
         ctx.people.set(key, id);
         if (['admin', 'manager', 'employee'].includes(key)) {
             await client.query('UPDATE employees SET profile_image_url=NULL WHERE tenant_id=$1 AND id=$2', [t,id]);

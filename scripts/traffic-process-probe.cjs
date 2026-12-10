@@ -1,0 +1,6 @@
+/* Test-only preload. Never imported by application startup. */
+const fs=require('node:fs'),{monitorEventLoopDelay}=require('node:perf_hooks'),os=require('node:os'),pg=require('pg');
+if(process.env.ALLOW_TEST_DATA_MUTATION!=='true'||!/^stanza_rehearsal_[a-f0-9]+_acceptance$/.test(new URL(process.env.DATABASE_URL).pathname.slice(1)))throw Error('Disposable traffic probe only');
+const pools=new Set(),connect=pg.Pool.prototype.connect;pg.Pool.prototype.connect=function(...args){pools.add(this);return connect.apply(this,args)};
+const delay=monitorEventLoopDelay({resolution:20});delay.enable();const start=Date.now();let last=process.cpuUsage(),lastAt=Date.now();
+const timer=setInterval(()=>{const at=Date.now(),cpu=process.cpuUsage(),elapsed=at-lastAt;fs.appendFileSync(process.env.TRAFFIC_PROBE_PATH,JSON.stringify({at,pid:process.pid,rss:process.memoryUsage().rss,heapUsed:process.memoryUsage().heapUsed,systemFree:os.freemem(),cpuPercent:((cpu.user-last.user)+(cpu.system-last.system))/(elapsed*10),eventLoopP95Ms:delay.percentile(95)/1e6,eventLoopMaxMs:delay.max/1e6,pools:[...pools].map(p=>({total:p.totalCount,idle:p.idleCount,waiting:p.waitingCount,max:p.options.max}))})+'\n');last=cpu;lastAt=at;delay.reset();if(at-start>180000){clearInterval(timer);delay.disable()}},1000);timer.unref();

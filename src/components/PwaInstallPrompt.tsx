@@ -1,3 +1,4 @@
+import {StanzaIcon} from './ui/StanzaIcon';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useLanguage } from '../lib/LanguageContext';
@@ -117,7 +118,7 @@ export function PwaInstallPrompt() {
                   <p className="mt-1 text-xs leading-5 text-emerald-100/55">{t('login.installDescription')}</p>
                 </div>
               </div>
-              <button type="button" onClick={() => setIsOpen(false)} aria-label={t('login.installClose')} className="rounded-lg px-2 py-1 text-lg text-emerald-100/45 hover:bg-emerald-500/10 hover:text-emerald-200">×</button>
+              <button type="button" onClick={() => setIsOpen(false)} aria-label={t('login.installClose')} className="stanza-close-action"><StanzaIcon name="close"/></button>
             </div>
 
             <div className="mt-5 rounded-xl border border-emerald-500/15 bg-black/30 p-4">

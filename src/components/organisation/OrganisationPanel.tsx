@@ -1,3 +1,4 @@
+import { Surface } from '../ui/Surface';
 import {RefreshButton} from '../ui/RefreshButton';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, Network, RefreshCw, UsersRound } from 'lucide-react';
@@ -166,7 +167,7 @@ export function OrganisationPanel({
   const metrics = overview ? [[t('organisation.employees'), overview.employeeCount, UsersRound], [t('organisation.departments'), overview.departments, Building2], [t('organisation.teams'), overview.teams, Network], [t('organisation.unassigned'), overview.unassignedEmployees, UsersRound]] : [];
   const modal = (title: string, onSubmit: (event: FormEvent<HTMLFormElement>) => void, children: React.ReactNode, showSubmit = true) => <ComposerDialog title={title} onClose={() => { if (!saving) close(); }}><form onSubmit={onSubmit} aria-labelledby="organisation-edit-title" className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-xl border border-emerald-500/25 bg-white p-4 shadow-2xl dark:bg-neutral-950"><h3 id="organisation-edit-title" className="sr-only">{title}</h3>{dialogError && <p role="alert" className="mt-3 rounded border border-red-400/30 bg-red-500/10 p-2 text-sm text-red-700">{dialogError}</p>}{children}{showSubmit && <div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={close} disabled={saving} className="rounded border px-3 py-2 text-sm">{t('organisation.cancel')}</button><button disabled={saving} className="rounded bg-emerald-500 px-3 py-2 text-sm font-bold text-black">{saving ? t('organisation.saving') : t('organisation.save')}</button></div>}</form></ComposerDialog>;
 
-  return <section data-tutorial-target="organisation-workspace" className="rounded-2xl border border-emerald-500/15 bg-white p-4 shadow-xl dark:bg-black/40" dir={isRtl ? 'rtl' : 'ltr'}>
+  return <Surface module data-tutorial-target="organisation-workspace" dir={isRtl ? 'rtl' : 'ltr'}>
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-neutral-900 dark:text-emerald-50">{t('organisation.title')}</h2><p className="mt-1 text-sm text-neutral-600 dark:text-emerald-100/60">{t('organisation.subtitle')}</p></div><RefreshButton onClick={() => void refresh()} loading={loading}>{t('organisation.refresh')}</RefreshButton></div>
     {error && <p role="alert" className="mt-3 rounded border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-700 dark:text-red-200">{error}</p>}
     <div className="mt-4 flex flex-wrap gap-2">{(['overview', 'people', 'hierarchy', 'departments', 'teams', 'titles', 'roles', 'delegations'] as const).map(item => <button key={item} type="button" aria-pressed={tab===item} onClick={() => setTab(item)} className={tab === item ? 'rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold' : 'rounded border border-emerald-500/15 px-3 py-2 text-xs'}>{item === 'hierarchy' ? (isRtl ? 'الهيكل' : 'Hierarchy') : t(`organisation.${item === 'titles' ? 'titles' : item}`)}</button>)}</div>
@@ -185,5 +186,5 @@ export function OrganisationPanel({
     {selectedReportingEmployee && modal(t('organisation.changeManager'), event => void saveReportingLine(event), <ReportingLineFields employee={selectedReportingEmployee} managers={activePeople} inputClass={inputClass} t={t} />)}
     {selectedMembershipTeam && modal(t('organisation.manageMembers'), event => event.preventDefault(), <TeamMembershipFields team={selectedMembershipTeam} activePeople={activePeople} teams={teams} inputClass={inputClass} t={t} onChanged={load} />, false)}
     {success && <p role="status" className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-100">{success}</p>}
-  </section>;
+  </Surface>;
 }

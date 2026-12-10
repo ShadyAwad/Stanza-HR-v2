@@ -8,7 +8,7 @@ import { DemoNoticeModal } from './components/DemoNoticeModal';
 import { AuthShell } from './components/AuthShell';
 import type { AuthUser, AuthVisualState } from './auth/auth-contract';
 import { AuthTransitionLoader, type AuthTransition } from './components/AuthTransitionLoader';
-import { apiFetch, apiUrl } from './lib/api';
+import { apiFetch, apiUrl, confirmApiSession, subscribeSessionInvalidation } from './lib/api';
 import type { RecognitionCelebrationPayload } from './components/performance/RecognitionCelebration';
 import { loadDevMeasured, markDevPerformance } from './lib/dev-performance';
 
@@ -99,8 +99,27 @@ export default function App() {
   const [authBackgroundPulse, setAuthBackgroundPulse] = useState<AuthVisualState>('idle');
   const [authTransition, setAuthTransition] = useState<AuthTransition | null>(null);
   const [focusLoginEmail, setFocusLoginEmail] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const transitionInFlightRef = useRef<AuthTransition | null>(null);
   const authPulseResolveRef = useRef<(() => void) | null>(null);
+  useEffect(() => subscribeSessionInvalidation(() => {
+    initialSessionBootstrap = null;
+    setSessionExpired(true);
+    try { window.localStorage.removeItem('horizon-auth-user'); } catch { /* Storage failure must not retain the authenticated UI. */ }
+    setPendingRecognition(null);
+    setRestoredSession(false);
+    setFocusLoginEmail(true);
+    setAuthBackgroundPulse('idle');
+    setAuthState('login');
+  }), []);
+  useEffect(() => {
+    if (authState !== 'authenticated') return;
+    const resume = () => { if (!document.hidden) void confirmApiSession(); };
+    const changed = (event: StorageEvent) => { if (event.key === 'stanza.auth.changed') void confirmApiSession(); };
+    window.addEventListener('storage', changed);
+    document.addEventListener('visibilitychange',resume);
+    return () => { document.removeEventListener('visibilitychange',resume); window.removeEventListener('storage',changed); };
+  }, [authState]);
   const [serviceWorkerRegistration, setServiceWorkerRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [showDemoNotice, setShowDemoNotice] = useState(() => {
     try {
@@ -231,11 +250,13 @@ export default function App() {
 
   const beginLogin = (user?: AuthUser, recognition?: RecognitionCelebrationPayload | null) => {
     const nextUser = user || fallbackUser;
+    setSessionExpired(false);
     setAuthBackgroundPulse('success');
     const pulseComplete = waitForAuthPulse();
     startAuthTransition('logging-in', async () => {
       await Promise.all([loadDashboard(), pulseComplete]);
       setApiRequestIdentity(nextUser); setAuthUser(nextUser);
+      try { localStorage.setItem('stanza.auth.changed', String(Date.now()) + Math.random()); } catch { /* Optional cross-tab signal. */ }
       setRestoredSession(false);
       setPendingRecognition(recognition || null);
       window.localStorage.setItem('horizon-auth-user', JSON.stringify(nextUser));
@@ -249,6 +270,10 @@ export default function App() {
       await waitFor(180);
       await apiFetch(apiUrl('/api/auth/logout'), { method: 'POST' }).catch(() => undefined);
       window.localStorage.removeItem('horizon-auth-user');
+      initialSessionBootstrap = null;
+      try { localStorage.setItem('stanza.auth.changed', String(Date.now()) + Math.random()); } catch { /* Optional cross-tab signal. */ }
+      setSessionExpired(false);
+      setPendingRecognition(null);
       setFocusLoginEmail(true);
       setApiRequestIdentity(null); setAuthState('login');
     });
@@ -344,6 +369,7 @@ export default function App() {
                  onPulseStateChange={setAuthBackgroundPulse}
                  onNavigateSignup={openSignup}
                  focusEmailOnMount={focusLoginEmail}
+                 sessionExpired={sessionExpired}
                />
              )}
            </AuthShell>

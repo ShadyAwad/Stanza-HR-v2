@@ -1,0 +1,5 @@
+[Unit]
+Description=Rotate only Stanza private traffic logs
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate --state /var/lib/logrotate/stanza-traffic.status /etc/stanza/stanza-traffic.logrotate

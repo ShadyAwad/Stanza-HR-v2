@@ -2,6 +2,8 @@ import { useMemo, type ReactNode } from 'react';
 import { StanzaIcon } from '../ui/StanzaIcon';
 import {
   BarChart3,
+  Cpu,
+  Mail,
   Box,
   BriefcaseBusiness,
   Calendar,
@@ -49,6 +51,8 @@ const iconFor = (icon: WorkspaceIconKey): ReactNode => {
     case 'receipt': return <ReceiptText className={className} />;
     case 'briefcase': return <BriefcaseBusiness className={className} />;
     case 'chart': return <BarChart3 className={className} />;
+    case 'cpu': return <Cpu className={className} />;
+    case 'mail': return <Mail className={className} />;
     case 'network': return <Network className={className} />;
     case 'mapPin': return <MapPin className={className} />;
     case 'users': return <UsersRound className={className} />;

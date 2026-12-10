@@ -2,31 +2,36 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AuthUser } from '../../auth/auth-contract';
 import { readPreferences, reduceComposer, storageKey, legacyStorageKey, type ComposerAction, type ComposerPreferences } from './workspace-model';
 import { demoWorkspace } from './demo-workspace';
-const Context=createContext<{state:ComposerPreferences;dispatch:(action:ComposerAction)=>void;saveError:boolean;editingId:string|null;setEditingId:(id:string|null)=>void}|null>(null);
+const Context=createContext<{state:ComposerPreferences;dispatch:(action:ComposerAction)=>void;saveError:boolean;firstUseDemo:boolean;editingId:string|null;setEditingId:(id:string|null)=>void}|null>(null);
 export function ComposerPreferencesProvider({user,children}:{user:AuthUser;children:ReactNode}) {
  const key=storageKey(user.tenantId,user.id);
  return <ScopedProvider key={key} storage={key} user={user}>{children}</ScopedProvider>;
 }
 function ScopedProvider({storage,user,children}:{storage:string;user:AuthUser;children:ReactNode}){
- const [state,setState]=useState(()=>{
+ const [initial]=useState(()=>{
   try{
    const saved=localStorage.getItem(storage);
-   if(saved!==null)return readPreferences(saved);
+   if(saved!==null)return {state:readPreferences(saved),firstUseDemo:false,needsSave:false};
    const legacy=localStorage.getItem(legacyStorageKey(user.tenantId,user.id));
    if(legacy!==null){
     const migrated=readPreferences(legacy);
-    const serialized=JSON.stringify(migrated);
-    // Keep the original key intact, including when storage quota blocks the copy.
-    try{if(serialized.length<=200_000)localStorage.setItem(storage,serialized);}catch{}
-    return migrated;
+    return {state:migrated,firstUseDemo:false,needsSave:true};
    }
    const preset=demoWorkspace(user);
-   if(preset){localStorage.setItem(storage,JSON.stringify(preset));return preset;}
-   return readPreferences(null);
-  }catch{return demoWorkspace(user)??readPreferences(null);}
+   if(preset)return {state:preset,firstUseDemo:true,needsSave:true};
+   return {state:readPreferences(null),firstUseDemo:false,needsSave:false};
+  }catch{return {state:readPreferences(null),firstUseDemo:false,needsSave:false,storageUnavailable:true};}
  });
 
- const current=useRef(state);const [saveError,setSaveError]=useState(false);
+ const [state,setState]=useState(initial.state);
+ const firstUseDemo=initial.firstUseDemo;
+ const current=useRef(state);const [saveError,setSaveError]=useState('storageUnavailable' in initial);
+ // Keep initialization pure: development StrictMode evaluates it twice.
+ useEffect(()=>{
+  if(!initial.needsSave)return;
+  try{if(localStorage.getItem(storage)===null)localStorage.setItem(storage,JSON.stringify(initial.state));}
+  catch{setSaveError(true);}
+ },[initial,storage]);
  // Ephemeral editing intent survives module unmounts, but never crosses account/logout.
  const [editingId,setEditingId]=useState<string|null>(null);
  const dispatch=useCallback((action:ComposerAction)=>{
@@ -36,7 +41,7 @@ function ScopedProvider({storage,user,children}:{storage:string;user:AuthUser;ch
   try{localStorage.setItem(storage,serialized);setSaveError(false);}catch{setSaveError(true);}
  },[storage]);
  useEffect(()=>{const sync=(event:StorageEvent)=>{if(event.storageArea===localStorage&&(event.key===storage||event.key===null)){const next=readPreferences(event.newValue);current.current=next;setState(next);}};window.addEventListener('storage',sync);return()=>window.removeEventListener('storage',sync);},[storage]);
- const value=useMemo(()=>({state,dispatch,saveError,editingId,setEditingId}),[state,dispatch,saveError,editingId]);
+ const value=useMemo(()=>({state,dispatch,saveError,firstUseDemo,editingId,setEditingId}),[state,dispatch,saveError,firstUseDemo,editingId]);
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useComposerPreferences(){const value=useContext(Context);if(!value)throw new Error('Composer preferences provider missing');return value;}

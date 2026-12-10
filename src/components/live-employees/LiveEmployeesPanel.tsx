@@ -1,3 +1,4 @@
+import { Surface } from '../ui/Surface';
 import {RefreshButton} from '../ui/RefreshButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Clock3, MapPin, RefreshCw, Search, ShieldCheck, UsersRound } from 'lucide-react';
@@ -106,7 +107,7 @@ export function LiveEmployeesPanel() {
   ] as const;
 
   return (
-    <section data-accent-panel="live-employees" className="w-full min-w-0 rounded-2xl border border-emerald-500/15 bg-white/90 p-3 shadow-xl backdrop-blur-sm dark:bg-[#061411]/90 md:p-4">
+    <Surface module data-accent-panel="live-employees">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -211,7 +212,7 @@ export function LiveEmployeesPanel() {
       )}
 
       {generatedAt && <p className="mt-3 text-end text-xs text-neutral-500 dark:text-emerald-100/40">{t('liveEmployees.updated')} <span dir="ltr">{formatTime(generatedAt)}</span></p>}
-    </section>
+    </Surface>
   );
 }
 

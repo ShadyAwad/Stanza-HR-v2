@@ -30,6 +30,16 @@ jobs:
             npm run "test:$suite"
           done
 
+      - name: Stability and session contracts
+        run: |
+          node --import tsx scripts/stability-release-test.ts
+          node --import tsx scripts/release-history-test.ts
+          node --import tsx scripts/module-layout-test.ts
+          node --import tsx scripts/auth-session-reliability-test.ts
+          node --import tsx scripts/demo-boundary-path-test.ts
+          node --import tsx scripts/demo-landing-test.ts
+          node --test scripts/development-closure-test.mjs scripts/owner-acceptance-test.mjs
+
       - name: Release reporting and appearance contracts
         run: |
           node --import tsx --test scripts/report-dates-test.mjs scripts/report-descriptors-test.mjs scripts/verified-answer-test.mjs scripts/report-continuation-test.mjs scripts/report-planner-decisions-test.mjs scripts/report-client-conversations-test.mjs

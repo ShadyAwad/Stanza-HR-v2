@@ -136,3 +136,132 @@ The remaining OS advisory review identified no additional immediate package upgr
 Both web and worker must run non-root with a read-only root filesystem, `--cap-drop ALL` and `--security-opt no-new-privileges`, explicit writable data mounts, private PostgreSQL/Redis, and synthetic records only. Maintain the existing request/file/pixel limits. No visitor shell, arbitrary native-model loading, untrusted archive extraction/listing, remote MCP, generative fallback or Linux locale/environment configuration is exposed. These restrictions are required for the local-privilege and operator-only advisory disposition; image `USER node` alone is insufficient. Native Oracle host configuration remains to be verified before deployment.
 
 The pinned native image parser rejected benign SVG declarations selecting ISO-2022-CN-EXT, CP949, EUC-JISX0213 and SHIFT_JISX0213 in the focused review. This is evidence about those encoding paths, not a universal exclusion of every libc or native-code flaw. Debian backports do not establish the patch state of separately bundled vendor code. Keep those distinctions in fresh image scan results.
+
+
+## 2.2.0 closure: private resource-admission qualification
+
+Read-only production investigation does not authorize any mutation. Database writes,
+credential repairs, configuration edits, container replacements and deployments each
+require separate explicit authorization. No candidate include below is active.
+
+Withdraw the earlier global API 20/s, authentication 10/min, semantic 1/s and
+report 12/min proposals. Shared time-window quotas can deny legitimate users after an attacker
+consumes them. Preserve the existing Express brute-force protections and shared
+60/15-minute expensive-API quota. Passive session reads, logout and revocation must
+not be charged to the proposed credential-action route budget. Existing per-IP
+`traffic-controls.*` request rates remain dry-run proposals, not approved defaults.
+
+`deployment/nginx/traffic-admission.*` prepares an isolated, loopback-only native
+acceptance profile: password 4 active globally / 2 per TCP peer; passkeys in a
+separate 4-active lane; semantic 8 globally / 4 per peer; report execution 2 globally.
+These are trial ceilings, not memory reservations or measured ARM64 capacity.
+Semantic trials leave headroom below the provider's 32 total admitted requests
+(one running plus 31 waiting); report trials leave three of the web pool's five
+connections for other work. Password/passkey values need fresh native cost evidence.
+No new application queue, model or rate-limit reset is introduced.
+
+Slots release at request completion, avoiding a new minute-long global cooldown.
+A temporary proxy RESOURCE_BUSY 503 is not an authentication denial or completed
+report. The isolated profile uses internal status 529 solely for admission, mapped
+to the public 503 JSON response, so existing storage/readiness 503 errors retain
+their meaning. Validate this mapping on native Nginx before activation. Do not retry automatically. A saturated distributed attack can still
+consume every slot; per-IP caps cannot identify verified users or guarantee fairness
+behind shared NAT. Keep cheap session reads and passkey actions in independent lanes.
+No claim of DDoS protection or guaranteed access is justified by this configuration.
+
+Before use, verify the existing connection-zone names against the approved host
+configuration: the sample `stanza_per_ip` and `stanza_total` zones must retain the
+64-per-IP / 128-global limits and original keys. Location directives replace all
+inherited limits. Do not enable limit_conn dry-run in that location: it would
+silently disable those existing protections. Test the new profile on a separate
+loopback server; preserve IP allow/deny, upload/PDF/multipart/storage guards, normalized
+routing, trusted-proxy headers and body/time limits. Validate `nginx -t` first.
+
+The dedicated traffic log records only timestamp, peer IP, fixed route class,
+method, status, upstream status, request duration and admission outcomes. Never log
+queries, bodies, cookies, authorization headers, raw URIs or arbitrary path segments.
+Peer IP is personal data: keep the log private (0640), narrowly accessible and rotated.
+Check all inherited/default-host logs, not just this access log. The dedicated
+logrotate timer checks every minute, rotates at 5 MiB or daily, keeps 14 generations
+and compresses old generations. This is a periodic threshold, not a hard disk cap;
+a burst can exceed it before the next check. Preserve existing storage monitoring
+and latched write protection. Replace the inherited global access log as well as
+the canonical HTTPS override; cover HTTP and default-host listeners with the same
+sanitized format. Remove raw request-context error-log overrides from all public
+listeners only after validating diagnostic coverage. Validate logrotate with a dedicated state file and
+`--debug` before an explicitly approved isolated rotation test; never target backups.
+
+Native acceptance must use synthetic disposable data, reuse authenticated sessions,
+respect all production rate feedback and run 1, 5, 10 then 25 paced clients. Compare
+normal browser bootstrap and mixed reads/search/reports with and without the trial
+profile, then bounded bad-logins, one busy semantic peer, shared NAT and four actual
+loopback source groups (never spoof forwarding headers). Measure p50/p95/p99,
+accepted/completed/rejected counts separately, CPU/RSS, provider wait/depth, pool
+wait, Redis and disk. An expected safe 503 is not a successful operation. Reject
+any trial that denies normal authorized navigation or materially worsens latency.
+Existing Windows tests and the old ARM64 session-only burst do not qualify these caps.
+
+Stop before instability: host available RAM below 1.5 GiB; web RSS above 1.2 GiB;
+worker RSS above 400 MiB; CPU above 90% of 2 OCPUs for 30 seconds; ordinary p95
+above 2 seconds in two consecutive 10-second windows; unexpected 5xx above 1%;
+readiness failure; pool waiters above 10 or provider total at least 16 for 10 seconds;
+free disk below 15 GiB or free inodes below 10%; test logs above 20 MiB; any unexpected
+persistent change. Bound tests and observe recovery. Do not change thresholds in
+production until measured results and explicit approval justify them.
+
+Release procedure after approval: freeze the reviewed source revision, upload one
+hash-checked compressed application context no larger than 5 MiB, and incrementally
+build ARM64 runtime and maintenance application layers using existing pinned base,
+locked dependencies and model layers. Abort a cache miss requiring a download.
+Verify native offline inference, migration on a disposable database, portfolio guards,
+UI continuity and restricted HTTPS before an approved replacement. Keep original
+image IDs, environment and backups for rollback; never automatically roll back a
+schema change. No image build, upload or production write is authorized by this note.
+
+
+### Traffic acceptance targets and residual bounds
+
+No production request budget or concurrency setting is changed by this procedure.
+For normal paced traffic at each 1/5/10/25-client stage, require zero unexpected
+401/403/429/RESOURCE_BUSY responses and zero unexpected 5xx. Ordinary API p95 must
+be at most 500 ms and p99 at most 1 second, with no more than 25% p95 degradation
+versus the same workload without trial controls (allow 50 ms absolute noise).
+These are proposed acceptance targets, not measured native results. Discovery,
+report pagination, status checks and unrelated active traffic share the existing
+60/15-minute/IP budget; reserve 12 requests and never reset or rotate source IPs
+to evade it. Pace tests, pause for real reset feedback, or classify quota-limited
+completion honestly. Twenty-five simultaneous fresh logins behind one NAT are
+not supported by the existing 10/15-minute login quota and are not a valid normal
+acceptance expectation. Reuse sessions; measure initial authentication separately.
+
+Measure cold inference separately. Warm vector requests must be identified as
+semantic rather than rule/cache hits; target p95 at most 2 seconds and p99 at most
+5 seconds for admitted paced requests, and report queue wait separately from
+embedding and vector SQL. Keep all rejections and timeouts in completion totals.
+Do not increase inference parallelism or ONNX threads. The 15-second provider
+execution limit starts after queue wait; the 30-second load deadline is separate.
+Client disconnect or proxy timeout does not guarantee cancellation of queued work.
+The report's 5-second budget is checked between operations, with 2.5-second SQL
+statement limits; it is not a hard end-to-end deadline including pool acquisition.
+
+HR worker concurrency is BullMQ's default one; Communications concurrency is one
+with one job/second. Retry and completed/failed retention limits do not hard-cap
+pending BullMQ or durable-outbox growth. Observe pending counts, oldest pending age,
+Redis bytes, outbox growth and disk. A 3-second producer-operation timeout is not
+proof that every underlying operation was cancelled. These are existing limits,
+not authorization to add new queues or change business workflows.
+
+After bounded stress ends, ordinary requests must meet their normal latency target
+again within 30 seconds, and task-owned inference/report work must drain within
+60 seconds without restarting services or clearing counters. Legitimate requests
+from another real test source must continue to complete during single-source
+abuse; record shared-NAT contention separately. Fail on work persisting beyond
+these bounds, lost durable jobs, account/scope crossover, or altered denial bodies.
+Distributed saturation can still starve all request slots; this architecture has
+no verified-identity fair scheduler and does not promise otherwise.
+
+HTTP admission starts after the network/TLS work has reached the origin. It cannot
+prevent saturation of the Oracle link, packet floods, TLS CPU exhaustion or every
+many-source application flood. Scanner filtering handles only known irrelevant
+paths, not arbitrary malicious intent. Do not market these controls as volumetric
+DDoS protection or generate artificial traffic to evade host-idle policies.

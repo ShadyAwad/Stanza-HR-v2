@@ -718,21 +718,30 @@
   -webkit-user-drag: none;
 }
 
-.stanza-scrollbar {
-  scrollbar-color: color-mix(in srgb, var(--stanza-accent-muted) 82%, var(--stanza-accent)) var(--stanza-surface-3);
+/* Native scrollbars: the portfolio's 8px rounded shape, driven by the active
+   Stanza palette. Standard properties remain the Firefox fallback. */
+:root {
+  --stanza-scrollbar-thumb: color-mix(in srgb, var(--stanza-accent) 65%, var(--stanza-text-primary));
+  --stanza-scrollbar-hover: color-mix(in srgb, var(--stanza-accent-hover) 55%, var(--stanza-text-primary));
+}
+*, .stanza-scrollbar {
+  scrollbar-color: var(--stanza-scrollbar-thumb) transparent;
   scrollbar-width: thin;
 }
-
-.stanza-scrollbar::-webkit-scrollbar { width: 10px; height: 10px; }
-.stanza-scrollbar::-webkit-scrollbar-track { background: var(--stanza-surface-3); border-radius: 999px; }
-.stanza-scrollbar::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--stanza-accent-muted) 72%, var(--stanza-accent)); border: 2px solid var(--stanza-surface-3); background-clip: padding-box; border-radius: 999px; }
-.stanza-scrollbar::-webkit-scrollbar-thumb:hover { background-color: var(--stanza-accent-hover); }
-.stanza-scrollbar::-webkit-scrollbar-thumb:active { background-color: var(--stanza-accent); }
-
+@supports selector(::-webkit-scrollbar) {
+  /* Chromium's non-auto standard properties override its rounded pseudo-elements. */
+  *, .stanza-scrollbar { scrollbar-color: auto; scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--stanza-scrollbar-thumb); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--stanza-scrollbar-hover); }
+  ::-webkit-scrollbar-thumb:active { background: var(--stanza-scrollbar-hover); }
+}
 @media (forced-colors: active) {
-  .stanza-scrollbar { scrollbar-color: auto; }
-  .stanza-scrollbar::-webkit-scrollbar-thumb { background: ButtonText; border-color: Canvas; }
-  .stanza-scrollbar::-webkit-scrollbar-track { background: Canvas; }
+  *, .stanza-scrollbar { scrollbar-color: auto; scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: auto; height: auto; }
+  ::-webkit-scrollbar-thumb { background: ButtonText; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: Canvas; }
 }
 
 /* Canonical preset tokens for shared, non-semantic workspace chrome. */
@@ -890,7 +899,7 @@
  --stanza-action-primary-hover:color-mix(in srgb,var(--stanza-accent) 18%,var(--stanza-surface-elevated));
  --stanza-action-depth:inset 0 1px 0 rgb(255 255 255 / .6),0 1px 2px rgb(0 0 0 / .08);
 }
-:is(.stanza-primary-action,.stanza-theme-primary,.stanza-secondary-action,.stanza-icon-action,.stanza-quiet-action,.stanza-destructive-action,.assets-control,.stanza-support-button,.stanza-history-controls button,.composer-launch):not(.stanza-geo-break-primary) {
+:where(.stanza-primary-action,.stanza-theme-primary,.stanza-secondary-action,.stanza-icon-action,.stanza-quiet-action,.stanza-destructive-action,.assets-control,.stanza-support-button,.stanza-history-controls button,.composer-launch):not(.stanza-geo-break-primary) {
  display:inline-flex;align-items:center;justify-content:center;gap:var(--stanza-control-gap);
  min-block-size:var(--stanza-control-height-standard);max-inline-size:100%;
  padding-block:.4rem;padding-inline:.75rem;border:1px solid var(--stanza-border-default);border-radius:var(--stanza-control-radius);
@@ -906,7 +915,11 @@
 .stanza-control-compact {min-block-size:var(--stanza-control-height-compact);padding-block:.25rem;padding-inline:.5rem;}
 :is(.stanza-primary-action,.stanza-secondary-action,.stanza-icon-action,.stanza-quiet-action,.assets-control,.stanza-support-button) > svg {inline-size:1rem;block-size:1rem;flex-shrink:0;stroke-width:1.75;}
 .stanza-control-compact > svg {inline-size:.875rem;block-size:.875rem;}
-:is(.stanza-destructive-action):not(.stanza-logout) {background:color-mix(in srgb,#dc2626 12%,var(--stanza-surface-elevated));color:var(--stanza-text-primary);border-color:color-mix(in srgb,#dc2626 55%,var(--stanza-border-default));}
+:root{--stanza-danger:#dc2626;--stanza-danger-text:#fca5a5}
+:root[data-theme=light]{--stanza-danger-text:#991b1b}
+.stanza-destructive-action:not(.stanza-logout){background:color-mix(in srgb,var(--stanza-danger) 8%,var(--stanza-surface-elevated));color:var(--stanza-danger-text);border-color:color-mix(in srgb,var(--stanza-danger) 40%,var(--stanza-border-default))}
+.stanza-destructive-action:focus-visible{outline-color:var(--stanza-danger-text)}
+.stanza-destructive-action:not(.stanza-logout):not(:disabled):active{background:color-mix(in srgb,var(--stanza-danger) 22%,var(--stanza-surface-elevated))}
 @media(hover:hover) {
  :is(.stanza-primary-action,.stanza-theme-primary,.assets-primary):not(.stanza-geo-break-primary):not(:disabled):not([aria-disabled=true]):hover {background:var(--stanza-action-primary-hover)!important;box-shadow:var(--stanza-action-depth);}
  :is(.stanza-secondary-action,.stanza-quiet-action,.stanza-icon-action,.assets-control,.stanza-support-button):not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):hover {background:var(--stanza-surface-hover);border-color:var(--stanza-border-strong);}
@@ -984,13 +997,13 @@ button.stanza-geo-break-primary:not(:disabled):is(:hover, :active) {
   box-shadow: 0 0 0 2px var(--stanza-focus-ring-soft) !important;
   outline: none;
 }
-.stanza-generic-surface :is(button, thead, tr, article):not([class*="text-red"]):not([class*="text-amber"]) {
+.stanza-generic-surface :is(button, thead, tr, article):where(:not(.stanza-close-action):not(.stanza-destructive-action)):not([class*="text-red"]):not([class*="text-amber"]) {
   border-color: var(--stanza-border-subtle);
 }
-.stanza-generic-surface button:not([class*="text-red"]):not([class*="text-amber"]):not([class*="bg-red"]) {
+.stanza-generic-surface button:where(:not(.stanza-close-action):not(.stanza-destructive-action)):not([class*="text-red"]):not([class*="text-amber"]):not([class*="bg-red"]) {
   color: var(--stanza-accent-hover);
 }
-.stanza-generic-surface button:not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([class*="text-red"]):not([class*="text-amber"]):not([class*="bg-red"]):hover {
+.stanza-generic-surface button:where(:not(.stanza-close-action):not(.stanza-destructive-action)):not(:disabled):not([aria-disabled="true"]):not([aria-pressed="true"]):not([aria-selected="true"]):not([class*="text-red"]):not([class*="text-amber"]):not([class*="bg-red"]):hover {
   background-color: var(--stanza-surface-hover);
   border-color: var(--stanza-border-accent);
 }
@@ -1167,8 +1180,8 @@ button.stanza-geo-break-primary:not(:disabled):is(:hover, :active) {
   }
 
   .stanza-destructive-action:not(:disabled):hover {
-    background-color: color-mix(in srgb, currentColor 11%, transparent);
-    border-color: currentColor;
+    background-color: color-mix(in srgb, var(--stanza-danger) 16%, var(--stanza-surface-elevated));
+    border-color: var(--stanza-danger);
   }
 }
 
@@ -1502,29 +1515,24 @@ button.stanza-geo-break-primary:not(:disabled):is(:hover, :active) {
   --stanza-light-glow-top: var(--stanza-custom-light-light-glow-top);
   --stanza-light-glow-bottom: var(--stanza-custom-light-light-glow-bottom);
 }
-/* Close controls keep their hit target still; only the glyph animates. */
-button.stanza-close-action,
-button.stanza-close-action:is(:hover, :active, :focus-visible) {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  transform: none !important;
-  color: var(--stanza-text-muted);
-  cursor: pointer;
-  transition: color 140ms ease;
+/* Canonical close control, shared with Hiring's ComposerDialog. */
+.stanza-close-action {
+  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+  min-inline-size:40px;min-block-size:40px;padding:8px;border:0;border-radius:var(--stanza-control-radius);
+  background:transparent;box-shadow:none;transform:none;color:var(--stanza-text-muted);
+  cursor:pointer;transition:color 140ms ease;
 }
-button.stanza-close-action > svg { transition: transform 140ms ease, color 140ms ease; }
-@media (hover: hover) and (pointer: fine) {
-  button.stanza-close-action:not(:disabled):hover { color: var(--stanza-accent) !important; }
-  button.stanza-close-action:not(:disabled):hover > svg { transform: scale(1.08); }
+.stanza-close-action > svg {width:20px;height:20px;flex:none;stroke-width:1.5;transition:transform 140ms ease,color 140ms ease;}
+@media (hover:hover) and (pointer:fine) {
+ .stanza-close-action:not(:disabled):hover {color:var(--stanza-accent);}
+ .stanza-close-action:not(:disabled):hover > svg {transform:scale(1.08);}
 }
-button.stanza-close-action:not(:disabled):active > svg { transform: scale(.97); }
-button.stanza-close-action:focus-visible { outline: 2px solid var(--stanza-focus-ring); outline-offset: 2px; }
-button.stanza-close-action:disabled { opacity: .52; cursor: not-allowed; }
-@media (prefers-reduced-motion: reduce) {
-  button.stanza-close-action, button.stanza-close-action > svg { transition: none; }
-  button.stanza-close-action:is(:hover, :active) > svg { transform: none; }
-}
+.stanza-close-action:not(:disabled):active > svg {transform:scale(.97);}
+.stanza-close-action:focus-visible {outline:2px solid var(--stanza-focus-ring);outline-offset:2px;}
+.stanza-close-action:disabled {opacity:.52;cursor:not-allowed;}
+@media(pointer:coarse){.stanza-close-action{min-inline-size:44px;min-block-size:44px;}}
+@media(prefers-reduced-motion:reduce){.stanza-close-action,.stanza-close-action > svg{transition:none}.stanza-close-action:is(:hover,:active)>svg{transform:none}}
+
 
 /* Interaction polish: finite, scoped, and dormant while idle. */
 .stanza-tutorial-drag-handle { cursor: grab; touch-action: none; flex: 1; }
@@ -1588,8 +1596,9 @@ body{font-size:var(--text-base)}
   white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;
 }
 
-/* Shared module framing opts into the existing composer surface preference. */
-.stanza-module-frame {padding:clamp(12px,2vw,20px);width:100%;min-width:0}
+/* Native tab overflow retains the global theme-aware scrollbar and readable labels. */
+.stanza-tab-list {display:flex;min-width:0;max-width:100%;gap:.25rem;overflow-x:auto;overscroll-behavior-inline:contain;}
+.stanza-tab-scroll-hint {display:flex;align-items:center;gap:.4rem;margin:0;padding:0 .75rem .5rem;color:var(--stanza-text-secondary);font-size:var(--text-xs);}
 .stanza-module-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .stanza-module-toolbar .module-add {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .stanza-module-toolbar button,.stanza-module-toolbar select {min-height:36px}
@@ -1605,10 +1614,6 @@ body{font-size:var(--text-base)}
 .stanza-surface-selector button {display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:.4rem .55rem;border-radius:8px;font-size:var(--text-xs);min-height:36px;border:1px solid transparent;background:transparent;color:var(--stanza-text-secondary)}
 .stanza-surface-selector button[aria-pressed=true]{background:var(--stanza-selected-surface);border-color:var(--stanza-accent);color:var(--stanza-text-primary)}
 .stanza-surface-selector button:focus-visible,.stanza-history-controls button:focus-visible,.stanza-logout:focus-visible{outline:2px solid var(--stanza-focus-ring);outline-offset:3px}
-/* Inner module shells inherit the frame rather than covering its surface with opaque legacy utilities. */
-/* Legacy panel utilities must not paint opaque layers over the chosen frame.
-   Controls, status fills and explicit Surface instances retain their own tokens. */
-:root[data-theme] .stanza-module-frame :is(section,div)[class*="bg-"][class*="rounded"][class*="border"]:not(.stanza-surface) {background:transparent!important;backdrop-filter:none!important}
 .stanza-surface[data-surface=auto],.stanza-surface[data-surface=solid]{background:var(--stanza-surface);backdrop-filter:none;box-shadow:0 2px 10px #00000008}
 .stanza-surface[data-surface=transparent]{background:color-mix(in srgb,var(--stanza-surface) 76%,transparent);backdrop-filter:none;box-shadow:none}
 @supports(backdrop-filter:blur(4px)){@media(min-width:900px) and (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference){.stanza-surface[data-surface=glass]:not([data-dragging]){background:color-mix(in srgb,var(--stanza-surface) 82%,transparent);backdrop-filter:blur(4px);box-shadow:0 4px 16px #00000010}}}
@@ -1616,7 +1621,6 @@ body{font-size:var(--text-base)}
 [data-perf-flat-surfaces=true] .stanza-surface{background:var(--stanza-surface);backdrop-filter:none}
 .stanza-expanded-id {inset:0;margin:auto;padding:0;border:0;background:transparent;color:var(--stanza-text-primary);width:min(430px,calc(100vw - 32px));max-height:calc(100dvh - 24px);overflow:visible;box-shadow:none}
 .stanza-expanded-id::backdrop {background:#000b;backdrop-filter:none}.stanza-id-controls{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:10px}
-.stanza-id-controls button {display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--stanza-border-default);border-radius:999px;background:var(--stanza-surface);color:var(--stanza-text-primary);min-height:40px}
 .stanza-card-perspective{perspective:1400px;width:min(100%,calc((100dvh - 140px) * .66));margin:auto}.stanza-card-faces{position:relative;aspect-ratio:660/1000;transform-style:preserve-3d;transition:transform 420ms cubic-bezier(.2,.8,.2,1);border-radius:24px}
 .stanza-card-faces[data-flipped=true]{transform:rotateY(180deg)}.stanza-card-faces img{position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;box-shadow:0 18px 60px #0005}
 .stanza-card-back{transform:rotateY(180deg)}.stanza-id-caption{font-size:var(--text-xs);text-align:center;color:#fff;margin-top:12px}
@@ -1631,24 +1635,23 @@ body{font-size:var(--text-base)}
 .composer-dialog header h2{min-width:0;overflow-wrap:anywhere;flex:1}
 .composer-dialog header button{flex:none;min-width:40px;min-height:40px}
 
-.stanza-id-controls button.stanza-close-action,.stanza-id-controls button.stanza-close-action:not(:disabled):hover{color:#fff!important}
 
 /* The preview uses the physical card body's proportions, not the clip bounds. */
 .stanza-card-perspective{width:min(100%,calc((100dvh - 140px) * .716418))}
-.stanza-id-controls{justify-content:center;gap:4px;margin:0 auto 12px;width:max-content;padding:3px;border:1px solid #ffffff30;border-radius:999px;background:#111b}
-.stanza-id-controls button{border:none;background:transparent;color:#fff;padding:6px 10px;min-height:36px;font-size:var(--text-sm)}
-.stanza-id-controls button:hover{background:#ffffff18}.stanza-id-controls button:focus-visible{outline:2px solid var(--stanza-focus-ring);outline-offset:2px}
+.stanza-id-controls{justify-content:center;gap:4px;margin:0 auto 12px;width:max-content;padding:3px;border:1px solid var(--stanza-border-default);border-radius:999px;background:var(--stanza-surface-elevated)}
+.stanza-id-controls button:not(.stanza-close-action){display:flex;align-items:center;gap:8px;border:none;background:transparent;color:var(--stanza-text-primary);padding:6px 10px;min-height:40px;border-radius:inherit;font-size:var(--text-sm)}
+.stanza-id-controls button:not(.stanza-close-action):hover{background:var(--stanza-surface-hover)}.stanza-id-controls button:focus-visible{outline:2px solid var(--stanza-focus-ring);outline-offset:2px}
 
 /* A stable trigger anchors a floating rail; only its own width expands. */
 .stanza-surface-selector {position:relative;display:inline-flex;flex:none;padding:0;border:0;background:transparent}
 .stanza-surface-selector .stanza-surface-trigger {width:40px;min-height:40px;padding:8px;border:1px solid var(--stanza-border-default);background:var(--stanza-surface-muted);color:var(--stanza-accent-ink)}
 .stanza-surface-menu {position:absolute;z-index:80;inset-block-start:calc(100% + 6px);left:var(--surface-tray-left);width:var(--surface-tray-width);display:flex;gap:7px;padding:6px;overflow-x:auto;overflow-y:hidden;border:1px solid var(--stanza-border-default);border-radius:12px;background:var(--stanza-surface-elevated);color:var(--stanza-text-primary);box-shadow:0 8px 20px #0003;animation:surface-rail-open 230ms cubic-bezier(.22,.8,.25,1) both;}
-.stanza-surface-menu button {display:flex;flex:1 0 auto;white-space:nowrap;justify-content:center;gap:7px;padding:8px 10px;min-height:40px;animation:surface-option-open 130ms ease-out both;animation-delay:calc(60ms + 18ms * var(--surface-option-index));transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;}
-.stanza-surface-menu button > svg{width:18px;height:18px;flex:none;}
+.stanza-surface-menu button:where(:not(.stanza-close-action)) {display:flex;flex:1 0 auto;white-space:nowrap;justify-content:center;gap:7px;padding:8px 10px;min-height:40px;animation:surface-option-open 130ms ease-out both;animation-delay:calc(60ms + 18ms * var(--surface-option-index));transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;}
+.stanza-surface-menu button:where(:not(.stanza-close-action)) > svg{width:18px;height:18px;flex:none;}
 .stanza-surface-menu button span:last-child {inline-size:.6rem;flex:none;}
 .stanza-surface-menu button[aria-checked=true] {background:var(--stanza-selected-surface);border-color:var(--stanza-border-accent);color:var(--stanza-accent-ink);}
 .stanza-surface-selector[data-phase=closing] .stanza-surface-menu {pointer-events:none;animation:surface-rail-close 210ms cubic-bezier(.22,.8,.25,1) 80ms both;}
-.stanza-surface-selector[data-phase=closing] .stanza-surface-menu button{animation:surface-option-close 80ms ease-out both;}
+.stanza-surface-selector[data-phase=closing] .stanza-surface-menu button:where(:not(.stanza-close-action)){animation:surface-option-close 80ms ease-out both;}
 @keyframes surface-rail-open{from{width:40px;opacity:0}65%{opacity:1}to{width:var(--surface-tray-width);opacity:1}}
 @keyframes surface-rail-close{from{width:var(--surface-tray-width);opacity:1}to{width:40px;opacity:0}}
 @keyframes surface-option-open{from{opacity:0;translate:var(--surface-option-start,-5px) 0}to{opacity:1;translate:0 0}}
@@ -1811,7 +1814,7 @@ figure.stanza-document-image { display:flex; flex-direction:column; }
 body { font-family:var(--stanza-font-latin); line-height:var(--stanza-leading-body); }
 :where([lang|=ar],[dir=rtl]) { font-family:var(--stanza-font-arabic),var(--stanza-font-latin); }
 :where([lang|=en]) { font-family:var(--stanza-font-latin); }
-:where(.stanza-module-frame,.stanza-control-center-panel) h2:not(.stanza-document-editor *) { font-weight:700; line-height:var(--stanza-leading-title); letter-spacing:-.015em; }
+:where(.stanza-module-panel,.stanza-control-center-panel) h2:not(.stanza-document-editor *) { font-weight:700; line-height:var(--stanza-leading-title); letter-spacing:-.015em; }
 :where([lang|=ar],[dir=rtl]) :is(h1,h2,h3,label,button) { letter-spacing:normal; }
 .stanza-typography-preview h4 { line-height:var(--stanza-leading-title); letter-spacing:-.015em; }
 .stanza-typography-preview p { line-height:var(--stanza-leading-body); }
@@ -1822,33 +1825,33 @@ body { font-family:var(--stanza-font-latin); line-height:var(--stanza-leading-bo
 :where(.stanza-form-control,.stanza-dashboard input,.stanza-dashboard textarea)::placeholder { color:var(--stanza-text-muted); opacity:1; }
 
 /* Fill missing control states without changing action layout or primary fills. */
-:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-form-control) {
+:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-form-control):where(:not(.stanza-close-action):not(.stanza-destructive-action)) {
   transition:background-color var(--stanza-control-duration) ease,border-color var(--stanza-control-duration) ease,color var(--stanza-control-duration) ease,box-shadow var(--stanza-control-duration) ease;
 }
 @media (hover:hover) {
-  :is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button):not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):not([aria-selected=true]):hover {
+  :is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button):where(:not(.stanza-close-action):not(.stanza-destructive-action)):not(:disabled):not([aria-disabled=true]):not([aria-pressed=true]):not([aria-selected=true]):hover {
     background:var(--stanza-surface-hover); border-color:var(--stanza-border-strong);
   }
 }
-:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button):not(:disabled):not([aria-disabled=true]):active {
+:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button):where(:not(.stanza-close-action):not(.stanza-destructive-action)):not(:disabled):not([aria-disabled=true]):active {
   box-shadow:inset 0 0 0 1px var(--stanza-border-strong);
   border-color:var(--stanza-accent);
 }
-:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button)[aria-pressed=true],
+:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button):where(:not(.stanza-close-action):not(.stanza-destructive-action))[aria-pressed=true],
 .stanza-document-control[aria-selected=true] {
   background:var(--stanza-selected-surface); border-color:var(--stanza-accent); box-shadow:inset 0 0 0 1px var(--stanza-border-accent);
 }
-:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button):focus-visible {
+:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button):where(:not(.stanza-close-action):not(.stanza-destructive-action)):focus-visible {
   outline:2px solid var(--stanza-focus-ring); outline-offset:2px;
 }
-:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-history-controls button):disabled {
+:is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-history-controls button):where(:not(.stanza-close-action):not(.stanza-destructive-action)):disabled {
   opacity:1; color:var(--stanza-text-disabled,var(--stanza-text-muted)); cursor:not-allowed;
   border-color:var(--stanza-border-default); background:var(--stanza-surface-muted); box-shadow:none; transform:none;
 }
 .stanza-form-control:disabled { background:var(--stanza-surface-muted); opacity:1; }
 
 @media (prefers-reduced-motion:reduce) {
-  :is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-form-control) { transition:none; }
+  :is(.stanza-support-button,.stanza-document-control,.stanza-surface-selector button,.composer button,.composer-dialog button,.stanza-form-control):where(:not(.stanza-close-action):not(.stanza-destructive-action)) { transition:none; }
   .stanza-surface-menu { animation:none; }
 }
 
@@ -1879,7 +1882,7 @@ body:lang(ar) { font-family:var(--stanza-font-arabic),var(--stanza-font-latin); 
 /* The identity anchor and Settings remain outside the bounded item scroller. */
 @media(min-width:768px){
  .stanza-desktop-rail{max-height:calc(100dvh - 1.5rem);min-height:0}
- .stanza-rail-scroll{overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:var(--stanza-border-accent) transparent;padding-block:4px;scroll-padding-block:4px}
+ .stanza-rail-scroll{overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;padding-block:4px;scroll-padding-block:4px}
  .stanza-rail-scroll .stanza-navigation-item{flex:none}
  .stanza-rail-scroll .stanza-navigation-item:focus-visible{outline-offset:-2px}
 }
@@ -2447,10 +2450,8 @@ button.stanza-refresh-action:not(:disabled):hover > svg {rotate:25deg;}
 button.stanza-refresh-action:not(:disabled):active {box-shadow:inset 0 1px 3px #0002;transition-duration:100ms;}
 button.stanza-refresh-action:not(:disabled):active > svg {scale:.94;}
 button.stanza-refresh-action:focus-visible {outline:2px solid var(--stanza-focus-ring);outline-offset:3px;}
-.stanza-surface-menu button.stanza-surface-close {flex:0 0 32px;min-width:32px;width:32px;min-height:40px;align-self:center;align-items:center;padding:5px;border-color:transparent;background:transparent;box-shadow:none;animation-delay:114ms;color:var(--stanza-text-secondary);}
-.stanza-surface-menu button.stanza-surface-close > svg {width:14px;height:14px;}
-.stanza-surface-menu button.stanza-surface-close:hover {background:var(--stanza-surface-hover);color:var(--stanza-accent-ink);}
-.stanza-surface-menu button:focus-visible {outline:2px solid var(--stanza-focus-ring);outline-offset:-2px;}
+.stanza-surface-close {flex:none;align-self:center;}
+.stanza-surface-menu button:where(:not(.stanza-close-action)):focus-visible {outline:2px solid var(--stanza-focus-ring);outline-offset:-2px;}
 .stanza-document-modebar {position:relative;}
 .stanza-document-modebar:has(.stanza-advanced-exit) {padding-inline-end:3.5rem;}
 .stanza-advanced-exit {position:absolute;inset-inline-end:1rem;inset-block-start:1rem;}
@@ -2695,3 +2696,47 @@ button.stanza-refresh-action:not(:disabled):is(:hover,:active){transform:none;sc
  .stanza-document-workspace .stanza-document-publish-cluster [role=status]{max-width:calc(100% - 130px)}
  .stanza-document-workspace .stanza-document-publish-cluster>.stanza-document-publish{margin-inline-start:auto}
 }
+
+/* Modules with a complete panel own their sole visual surface. Keep this layout
+   node for lifecycle, sizing and preference inheritance, without a second card. */
+.stanza-workflow-action {display:inline-flex;align-items:center;justify-content:center;gap:.375rem;min-height:var(--stanza-control-height-compact);padding:.25rem .5rem;border:1px solid var(--stanza-border-default);border-radius:var(--stanza-control-radius,8px);background:var(--stanza-surface-muted);color:var(--stanza-text-primary);font-size:var(--text-xs);font-weight:600;transition:background-color 140ms ease,box-shadow 140ms ease}
+.stanza-workflow-action svg{width:16px;height:16px}.stanza-workflow-action[data-kind=approve],.stanza-workflow-action[data-kind=process]{color:var(--stanza-accent-ink,var(--stanza-text-primary));border-color:color-mix(in srgb,var(--stanza-accent) 40%,var(--stanza-border-default))}
+.stanza-workflow-action:not(.stanza-destructive-action):hover:not(:disabled){background:var(--stanza-surface-hover)}.stanza-workflow-action:active:not(:disabled){box-shadow:inset 0 2px 3px #0003}.stanza-workflow-action:focus-visible{outline:2px solid var(--stanza-workflow-focus,var(--stanza-focus-ring));outline-offset:3px}.stanza-workflow-action:disabled{opacity:.5;cursor:not-allowed}
+.stanza-workflow-action[data-kind=reject]{--stanza-workflow-focus:var(--stanza-danger-text)}
+.stanza-identity-launcher{position:relative}
+.stanza-release-indicator{position:absolute;z-index:2;pointer-events:none;inset-block-start:.25rem;inset-inline-end:.25rem;inline-size:.5rem;block-size:.5rem;border-radius:50%;background:var(--stanza-text-primary);border:1px solid var(--stanza-accent)}
+.stanza-release-notice{margin:0 0 .75rem;padding:.75rem;border:1px solid var(--stanza-border-subtle);border-radius:12px;background:var(--stanza-surface-elevated);color:var(--stanza-text-primary);font-size:var(--text-xs)}
+.stanza-release-notice-heading{display:flex;align-items:center;gap:.5rem}
+.stanza-release-notice-heading>svg{width:16px;height:16px;flex:none;color:var(--stanza-accent-ink,var(--stanza-text-primary))}
+.stanza-release-notice-heading h2{flex:1;min-width:0;font-size:var(--text-sm);font-weight:700;overflow-wrap:anywhere}
+.stanza-release-notice p{margin:.25rem 0 .75rem;color:var(--stanza-text-secondary);line-height:1.5}
+.stanza-release-notice-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.stanza-release-history-slot{padding:.375rem .5rem;border-top:1px solid var(--stanza-border-subtle)}
+.stanza-release-history{display:flex;align-items:center;gap:.625rem;width:100%;min-height:40px;padding:.5rem .75rem;border:0;border-radius:var(--stanza-control-radius);background:transparent;color:var(--stanza-text-secondary);text-align:start;font-size:var(--text-xs)}
+.stanza-release-history>svg{width:16px;height:16px;flex:none}.stanza-release-history>span{flex:1}.stanza-release-history small{font-size:inherit;font-variant-numeric:tabular-nums;color:var(--stanza-text-muted)}
+[dir=rtl] .stanza-release-history-chevron{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.stanza-workflow-action{transition:none}}
+
+/* Module contract: the viewport owns flow; module Surface roots own paint and padding.
+   Inherited variables keep the existing surface selector synchronous across lazy chunks. */
+.stanza-module-viewport {min-width:0;width:100%;--module-fill:var(--stanza-surface);--module-blur:none;--module-shadow:0 2px 10px #00000008}
+.stanza-module-viewport[data-module-surface=transparent] {--module-fill:color-mix(in srgb,var(--stanza-surface) 76%,transparent);--module-shadow:none}
+.stanza-surface.stanza-module-panel {min-width:0;width:100%;padding:.75rem;border:1px solid var(--stanza-border-subtle);border-radius:var(--stanza-panel-radius,1rem);background:var(--module-fill,var(--stanza-surface));backdrop-filter:var(--module-blur,none);box-shadow:var(--module-shadow,0 2px 10px #00000008)}
+@media(min-width:768px){.stanza-surface.stanza-module-panel{padding:1rem}}
+.stanza-surface.stanza-module-panel--flush{padding:0}
+.stanza-module-loading {min-height:20rem;padding:1rem;color:var(--stanza-text-secondary);font-size:var(--text-sm)}
+@supports(backdrop-filter:blur(4px)){@media(min-width:900px) and (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference){.stanza-module-viewport[data-module-surface=glass]{--module-fill:color-mix(in srgb,var(--stanza-surface) 82%,transparent);--module-blur:blur(4px);--module-shadow:0 4px 16px #00000010}}}
+@media(prefers-reduced-transparency:reduce),(prefers-reduced-motion:reduce),(max-width:899px){.stanza-module-viewport[data-module-surface]{--module-fill:var(--stanza-surface);--module-blur:none}}
+[data-perf-flat-surfaces=true] .stanza-module-viewport{--module-fill:var(--stanza-surface);--module-blur:none}
+@media(pointer:coarse){.stanza-workflow-action{min-height:var(--stanza-control-height-standard)}}
+
+/* Shared release content: Help and notification details use the same accessible scroll region. */
+.stanza-release-content {max-block-size:min(65dvh,42rem);overflow:auto;overscroll-behavior:contain;padding-inline-end:.65rem;color:var(--stanza-text-primary);font-size:var(--text-sm);line-height:1.65;}
+.stanza-release-content:focus-visible {outline:2px solid var(--stanza-focus-ring);outline-offset:3px;}
+.stanza-release-version + .stanza-release-version {margin-block-start:2rem;padding-block-start:1.5rem;border-block-start:1px solid var(--stanza-border-subtle);}
+.stanza-release-version h3 {font-size:var(--text-lg);font-weight:700;line-height:1.4;}
+.stanza-release-status {margin-block:.5rem 1.25rem;color:var(--stanza-text-secondary);}
+.stanza-release-version section + section {margin-block-start:1.25rem;}
+.stanza-release-version h4 {font-size:var(--text-sm);font-weight:700;margin-block-end:.4rem;}
+.stanza-release-version ul {list-style:disc;padding-inline-start:1.25rem;}
+.stanza-release-version li + li {margin-block-start:.45rem;}

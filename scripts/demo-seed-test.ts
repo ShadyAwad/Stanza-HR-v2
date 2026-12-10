@@ -1,5 +1,9 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
+import {DEMO_ADMIN_EMAIL,PUBLIC_DEMO_PASSWORD} from '../src/lib/demo-personas';
+import {seedOrganisation} from './demo/organisation';
+import {context} from './demo/core';
 import { spawnSync } from 'node:child_process';
 import {getMigrationPool as getDbPool} from './migration-pool';
 import { assertDatabaseMutationSafety } from './mutation-safety';
@@ -33,6 +37,19 @@ try {
     assert.deepEqual(await snapshot(t), other, 'other tenants remain byte-for-byte unchanged');
     assert.deepEqual((await client.query('SELECT id,password_hash FROM employees WHERE tenant_id=$1 ORDER BY id', [t])).rows, passwordHashes, 'existing password hashes preserved');
     console.log('PASS rerun counts, non-demo isolation and passwords');
+    const publicEmails=[DEMO_ADMIN_EMAIL,'admin@stanza-demo.com','manager@stanza-demo.com','employee@stanza-demo.com'];
+    const privateHashes=(await client.query('SELECT id,password_hash FROM employees WHERE tenant_id=$1 AND NOT(email=ANY($2::text[])) ORDER BY id',[t,publicEmails])).rows;
+    for(const account of (await client.query('SELECT email,password_hash FROM employees WHERE tenant_id=$1 AND email=ANY($2::text[])',[t,publicEmails])).rows)
+        assert(await bcrypt.compare(PUBLIC_DEMO_PASSWORD,account.password_hash),'visible shortcut credential matches provisioned account '+account.email);
+    await client.query('BEGIN');
+    try {
+        await client.query('UPDATE employees SET password_hash=$3 WHERE tenant_id=$1 AND email=$2',[t,'manager@stanza-demo.com',await bcrypt.hash('DisposableLegacyProvisioningPassword',10)]);
+        await seedOrganisation(context(client,tenant,'required'));
+        for(const account of (await client.query('SELECT email,password_hash FROM employees WHERE tenant_id=$1 AND email=ANY($2::text[])',[t,publicEmails])).rows)
+            assert(await bcrypt.compare(PUBLIC_DEMO_PASSWORD,account.password_hash),'reseed repairs public shortcut credential '+account.email);
+        assert.deepEqual((await client.query('SELECT id,password_hash FROM employees WHERE tenant_id=$1 AND NOT(email=ANY($2::text[])) ORDER BY id',[t,publicEmails])).rows,privateHashes,'private employee hashes untouched');
+    } finally { await client.query('ROLLBACK'); }
+    console.log('PASS four visible shortcut credentials and legacy-password repair without private-account changes');
     const manifest = await readManifest(client, t);
     assert(manifest.employees?.length === 21);
     assert(manifest.grievances?.length === 6);

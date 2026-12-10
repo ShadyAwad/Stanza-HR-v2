@@ -1,3 +1,4 @@
+import { Surface } from '../ui/Surface';
 import {RefreshButton} from '../ui/RefreshButton';
 import { loadMapLibre } from '../../lib/maplibre';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
@@ -274,10 +275,10 @@ export function LocationsPanel() {
   const hasCoordinatePreview = Number.isFinite(Number(form.latitude)) && Number.isFinite(Number(form.longitude));
 
   return (
-    <section dir={isRtl ? 'rtl' : 'ltr'} className="locations-panel min-w-0 space-y-4 text-left dark:text-emerald-50">
+    <Surface module dir={isRtl ? 'rtl' : 'ltr'} className="locations-panel space-y-4 text-start dark:text-emerald-50">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">{tr('Locations', 'المواقع')}</h2>
+          <h2 className="flex items-center gap-2 text-xl font-bold"><MapPin aria-hidden="true" className="h-5 w-5 shrink-0 stanza-accent-ink"/>{tr('Locations', 'المواقع')}</h2>
           <p className="text-sm text-neutral-500 dark:text-emerald-100/60">
             {tr('Manage worksite geofences safely.', 'إدارة نطاقات مواقع العمل بأمان.')}
           </p>
@@ -388,7 +389,7 @@ export function LocationsPanel() {
                   {tr('Circle geofence coordinates are validated on the server.', 'يتم التحقق من إحداثيات نطاق الدائرة على الخادم.')}
                 </p>
               </div>
-              <button type="button" onClick={() => setEditing(null)} disabled={saving} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg outline-none hover:bg-emerald-500/10 focus-visible:ring-2 focus-visible:ring-emerald-400" aria-label={tr('Close', 'إغلاق')}>
+              <button type="button" onClick={() => setEditing(null)} disabled={saving} className="stanza-close-action" aria-label={tr('Close', 'إغلاق')}>
                 <X className="h-5 w-5" />
               </button>
             </header>
@@ -485,6 +486,6 @@ export function LocationsPanel() {
           </form>
         </div>
       )}
-    </section>
+    </Surface>
   );
 }

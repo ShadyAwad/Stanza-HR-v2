@@ -9,9 +9,9 @@ import {WIDGET_REGISTRY} from './widget-registry';
 import {canUseWidget,widgetPath} from './widget-catalog';
 import {createWidget,layoutHeight,placeNew,settle,stackedOrder,type WidgetInstance,type Surface} from './workspace-model';
 import {useWidgetData} from './useWidgetData';
-import {EmbeddedAttendance,EmbeddedRoster,EmbeddedCommunications} from './EmbeddedComponents';
+import {EmbeddedAttendance,EmbeddedRoster,EmbeddedCommunications,type AttendanceSource} from './EmbeddedComponents';
 const DeskItem=lazy(()=>import('./DeskItem'));
-export function ContainerContents({widget,user,modules,editing,surface,onUpdate,onRemove,onOpen}:{surface:Surface;widget:WidgetInstance;user:AuthUser;modules:DashboardNavigationItem[];editing:boolean;onUpdate:(patch:Partial<WidgetInstance>)=>void;onRemove:(id:string)=>void;onOpen:(id:any)=>void}){
+export function ContainerContents({widget,user,modules,editing,surface,onUpdate,onRemove,onOpen,attendanceSource}:{attendanceSource?:AttendanceSource;surface:Surface;widget:WidgetInstance;user:AuthUser;modules:DashboardNavigationItem[];editing:boolean;onUpdate:(patch:Partial<WidgetInstance>)=>void;onRemove:(id:string)=>void;onOpen:(id:any)=>void}){
  const {isRtl}=useLanguage(),text=(en:string,ar:string)=>isRtl?ar:en,[library,setLibrary]=useState(false),[expanded,setExpanded]=useState<string|null>(null),[refresh,setRefresh]=useState(0),[configId,setConfigId]=useState<string|null>(null);
  const children=widget.components??[],configured=children.find(child=>child.instanceId===configId);
  const allowed=children.filter(child=>canUseWidget(user,WIDGET_REGISTRY.find(w=>w.id===child.widgetId)!));
@@ -26,7 +26,7 @@ export function ContainerContents({widget,user,modules,editing,surface,onUpdate,
   const definition=WIDGET_REGISTRY.find(w=>w.id===child.widgetId)!,authorized=canUseWidget(user,definition),Summary=definition.component;
   const personal=['note','sketch','shortcut','chart'].includes(child.widgetId);
   return <WidgetFrame key={child.instanceId} widget={child} definition={definition} editing={editing} maximized={expanded===child.instanceId} surface={child.surfaceOverride==='auto'?surface:child.surfaceOverride} allowed={authorized} onUpdate={patch=>update(child.instanceId,patch)} onRemove={()=>{if(expanded===child.instanceId)setExpanded(null);setConfigId(null);onRemove(child.instanceId);}} onConfigure={()=>setConfigId(child.instanceId)} onMaximize={()=>setExpanded(expanded?null:child.instanceId)} onOpen={()=>onOpen(definition.module)}>
-   {authorized&&(child.widgetId==='attendance'?<EmbeddedAttendance compact={child.config.compact}/>:child.widgetId==='roster'?<EmbeddedRoster user={user}/>:child.widgetId==='communications'?<EmbeddedCommunications user={user} widget={child} onSave={config=>update(child.instanceId,{config})}/>:personal?<DeskItem widget={child} module={modules.find(m=>m.id===child.config.target)} onLaunch={()=>onOpen(child.config.target)} result={results[path(child)]} onSave={config=>update(child.instanceId,{config})}/>:<Summary widget={child} result={results[path(child)]} onRefresh={()=>setRefresh(n=>n+1)}/>)}
+   {authorized&&(child.widgetId==='attendance'?<EmbeddedAttendance compact={child.config.compact} source={attendanceSource}/>:child.widgetId==='roster'?<EmbeddedRoster user={user}/>:child.widgetId==='communications'?<EmbeddedCommunications user={user} widget={child} onSave={config=>update(child.instanceId,{config})}/>:personal?<DeskItem widget={child} module={modules.find(m=>m.id===child.config.target)} onLaunch={()=>onOpen(child.config.target)} result={results[path(child)]} onSave={config=>update(child.instanceId,{config})}/>:<Summary widget={child} result={results[path(child)]} onRefresh={()=>setRefresh(n=>n+1)}/>)}
   </WidgetFrame>;
  })}
  </div>

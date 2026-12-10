@@ -1,7 +1,10 @@
+import {Search} from 'lucide-react';
+import {isDemoLanding} from './demo-workspace';
+import {useVisibleWidgets} from './useVisibleWidgets';
 import {RecycleBinDialog} from './RecycleBinDialog';
 import {CanvasBackground} from './CanvasBackground';
 import {WidgetSettingsDialog} from './WidgetSettingsDialog';
-import {EmbeddedAttendance,EmbeddedRoster,EmbeddedCommunications} from './EmbeddedComponents';
+import {EmbeddedAttendance,EmbeddedRoster,EmbeddedCommunications,type AttendanceSource} from './EmbeddedComponents';
 import {ContainerContents} from './ContainerContents';
 import {lazy} from 'react';
 import type {DashboardNavigationItem} from '../../navigation/navigation-contracts';
@@ -28,7 +31,7 @@ function dataPath(widget:ReturnType<typeof createWidget>){
  if(['attendance','roster','communications'].includes(widget.widgetId))return '';
  return widgetPath(widget.widgetId==='chart'&&widget.config.source==='equipment'?'equipment':widget.widgetId);
 }
-export default function WorkspaceComposer({modules,user,onOpen}:{modules:DashboardNavigationItem[];user:AuthUser;onOpen:(id:DashboardWorkspaceId,widgetId?:string)=>void}){
+export default function WorkspaceComposer({modules,user,onOpen,onSearch,attendanceSource}:{onSearch?:()=>void;attendanceSource?:AttendanceSource;modules:DashboardNavigationItem[];user:AuthUser;onOpen:(id:DashboardWorkspaceId,widgetId?:string)=>void}){
  const {state,dispatch,saveError,editingId,setEditingId}=useComposerPreferences();const editing=editingId===state.activeId;const setEditing=(value:boolean)=>setEditingId(value?state.activeId:null);const {isRtl}=useLanguage();const text=(en:string,ar:string)=>isRtl?ar:en;
  const [dialog,setDialog]=useState<'create'|'library'|'rename'|'delete'|'reset'|'recycle'|null>(null),[name,setName]=useState(''),[maximized,setMaximized]=useState<string|null>(null),[configId,setConfigId]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  const panelId=useId();const root=useRef<HTMLElement>(null),focusAfterChange=useRef<string|null>(null);
@@ -38,7 +41,12 @@ export default function WorkspaceComposer({modules,user,onOpen}:{modules:Dashboa
  const visible=selectedMax?[selectedMax]:stackedOrder(workspace.widgets);
  const allowed=visible.filter(w=>canUseWidget(user,WIDGET_REGISTRY.find(d=>d.id===w.widgetId)!));
  const identity=JSON.stringify([user.tenantId,user.id,user.role,user.permissions]);
- const results=useWidgetData(allowed.map(dataPath).filter(Boolean),identity,refresh);
+ const activated=useVisibleWidgets(root,visible.filter(w=>!w.collapsed).map(w=>w.instanceId),identity);
+ const results=useWidgetData(allowed.filter(w=>activated.has(w.instanceId)).map(dataPath).filter(Boolean),identity,refresh);
+ const demoLanding=user.isDemoTenant&&isDemoLanding(workspace.id);
+ const presetNames:Record<string,[string,string]>={full:['Demo Overview','نظرة عامة'],hr:['Hiring Desk','مكتب التوظيف'],manager:['Team Overview','نظرة عامة للفريق'],employee:['My Day','يومي']};
+ const presetName=presetNames[workspace.id.slice(13)];
+ const workspaceTitle=demoLanding&&presetName&&workspace.name===presetName[0]?text(...presetName):workspace.name;
  const configure=workspace.widgets.find(w=>w.instanceId===configId);
  const selectWorkspace=(id:string)=>{dispatch({type:'select',id});setMaximized(null);setConfigId(null);setEditing(false);setDialog(null);};
  const [librarySearch,setLibrarySearch]=useState('');
@@ -46,10 +54,10 @@ export default function WorkspaceComposer({modules,user,onOpen}:{modules:Dashboa
  const createWorkspace=()=>{setName('');setDialog('create');};
 
  const controls=<>{editing?<><span className="composer-edit-state">{text('Customizing','وضع التخصيص')}</span><button data-add-widgets className="stanza-primary-action" type="button" onClick={openLibrary} disabled={workspace.widgets.length>=MAX_WIDGETS}><StanzaIcon name="add"/>{text('Add components','إضافة مكونات')}</button><button className="stanza-quiet-action" type="button" onClick={()=>setDialog('reset')} disabled={!workspace.widgets.length}>{text('Reset layout','إفراغ التخطيط')}</button><button className="stanza-secondary-action" type="button" onClick={()=>setEditing(false)}>{text('Done','تم')}</button></>:<><button data-add-widgets className="stanza-primary-action" type="button" onClick={openLibrary} disabled={workspace.widgets.length>=MAX_WIDGETS}><StanzaIcon name="add"/>{text('Add components','إضافة مكونات')}</button><button className="stanza-secondary-action" type="button" aria-pressed={editing} onClick={()=>setEditing(true)}><StanzaIcon name="settings"/>{text('Customize','تخصيص المساحة')}</button><RefreshButton onClick={()=>setRefresh(v=>v+1)}>{text('Refresh data','تحديث البيانات')}</RefreshButton></>}</>;
- return <section ref={root} className="composer" data-editing={editing||undefined} dir={isRtl?'rtl':'ltr'} aria-label={text('Workspace Composer','منشئ مساحات العمل')}>
- <div className="composer-heading"><div><h2>{workspace.name}</h2><p>{text('Personal desktop','سطح المكتب الشخصي')} · {workspace.widgets.length} / {MAX_WIDGETS}</p></div></div>
+ return <section ref={root} className="composer" data-demo-landing={demoLanding||undefined} data-editing={editing||undefined} dir={isRtl?'rtl':'ltr'} aria-label={text('Workspace Composer','منشئ مساحات العمل')}>
+ <div className="composer-heading"><div>{demoLanding&&<p className="composer-welcome">{text('Welcome,','مرحباً،')} {user.name.split(' ')[0]}</p>}<h2>{workspaceTitle}</h2><p>{demoLanding?text('Your work, connected. Make this space your own.','عملك في مكان واحد. خصص هذه المساحة بطريقتك.'):text('Personal desktop','سطح المكتب الشخصي')+' · '+workspace.widgets.length+' / '+MAX_WIDGETS}</p></div>{demoLanding&&onSearch&&<button type="button" className="composer-discovery stanza-secondary-action" onClick={onSearch}><Search aria-hidden="true"/><span>{text('Find anything in Stanza','ابحث عن أي شيء في Stanza')}<small>{text('Navigate using natural language','تنقل باستخدام اللغة الطبيعية')}</small></span><kbd>Ctrl K</kbd></button>}</div>
  <WorkspaceTabs workspaces={state.workspaces} activeId={workspace.id} panelId={panelId} onSelect={selectWorkspace} onCreate={createWorkspace} onRename={()=>{setName(workspace.name);setDialog('rename');}} onDuplicate={()=>{dispatch({type:'duplicate',id:workspace.id,newId:newId()});setMaximized(null);setEditing(false);}} onReorder={direction=>dispatch({type:'reorder',id:workspace.id,direction})} onDelete={()=>setDialog('delete')} onReset={()=>setDialog('reset')} />
- <div className="composer-toolbar"><button type="button" className="stanza-primary-action" disabled={workspace.widgets.length>=MAX_WIDGETS} onClick={()=>{
+ <details className="composer-workspace-tools" open={demoLanding&&!editing?undefined:true}><summary>{text('Workspace tools','أدوات مساحة العمل')}</summary><div className="composer-toolbar"><button type="button" className="stanza-primary-action" disabled={workspace.widgets.length>=MAX_WIDGETS} onClick={()=>{
  const widget=createWidget('container');widget.config.title=text('Untitled container','حاوية بلا اسم');
  dispatch({type:'add',id:workspace.id,widget});setConfigId(widget.instanceId);setEditing(true);
  }}>{text('New container','حاوية جديدة')}</button>
@@ -62,7 +70,7 @@ export default function WorkspaceComposer({modules,user,onOpen}:{modules:Dashboa
    const def=WIDGET_REGISTRY.find(d=>d.id===w.widgetId)!;
    const label=w.config.title || (w.widgetId==='shortcut'&&modules.find(m=>m.id===w.config.target)?.label) || (isRtl?def.titleAr:def.title);
    return <option key={w.instanceId} value={w.instanceId}>{label}</option>;
- })}</select></label>}<SurfaceSelector value={state.surface} onChange={value=>dispatch({type:'surface',value})} /></div>
+ })}</select></label>}<SurfaceSelector value={state.surface} onChange={value=>dispatch({type:'surface',value})} /></div></details>
  <p className="composer-caption">{editing?<><span className="composer-desktop-instruction">{text('Drag a grip to move. Use a corner to resize, or open Layout controls for keyboard options. Escape cancels.','اسحب المقبض للنقل والزاوية لتغيير الحجم، أو افتح أدوات اللوحة لاستخدام لوحة المفاتيح. Escape يلغي السحب.')}</span><span className="composer-mobile-instruction">{text('Cards stack to fit this screen. Open Widget controls for saved order, size and settings.','تُرتب اللوحات رأسياً على هذه الشاشة. افتح أدوات اللوحة لتعديل الترتيب والحجم والإعدادات المحفوظة.')}</span></>:text('Containers group components. Work here, or Customize to arrange your desktop.','تجمع الحاويات المكونات. اعمل هنا أو خصص ترتيب سطح المكتب.')}</p>
  {(workspace.recycle?.length??0)>=50&&<p role="alert">{text('Recycle bin is full. Restore or permanently delete an item before removing more.','السلة ممتلئة. استعد عنصراً أو احذفه نهائياً قبل إزالة المزيد.')}</p>}
  {saveError&&<p role="alert">{text('Could not save this change. Check browser storage or reduce the size of the layout.','تعذر حفظ التغيير. تحقق من تخزين المتصفح أو قلّل حجم التخطيط.')}</p>}
@@ -78,12 +86,12 @@ export default function WorkspaceComposer({modules,user,onOpen}:{modules:Dashboa
  {!workspace.widgets.length?<div className="composer-empty"><h3>{text('Build your workspace','ابنِ مساحتك')}</h3><p>{text('Choose the information you want close at hand. Make room for your day.','اختر المعلومات التي تحتاجها باستمرار ورتب يومك بطريقتك.')}</p><button className="stanza-primary-action" type="button" onClick={openLibrary}>{text('Add components','إضافة مكونات')}</button></div>:<div className="composer-grid" data-editing={editing||undefined} dir="ltr" data-maximized={Boolean(selectedMax)||undefined} style={{minHeight:selectedMax?'min(75dvh, 850px)':`${Math.max(8,...workspace.widgets.map(w=>w.y+layoutHeight(w))) *64+(editing?256:0)}px`}}>
  {visible.map(widget=>{const definition=WIDGET_REGISTRY.find(w=>w.id===widget.widgetId)!;const Component=definition.component;const destination=modules.find(m=>m.id===widget.config.target&&m.id!=='composer');
  const authorized=canUseWidget(user,definition)&&(widget.widgetId!=='shortcut'||Boolean(destination));
- const personal=['note','sketch','shortcut','chart'].includes(widget.widgetId);return <WidgetFrame key={widget.instanceId} widget={widget} definition={definition} editing={editing} maximized={Boolean(selectedMax)} surface={widget.surfaceOverride==='auto'?state.surface:widget.surfaceOverride} allowed={authorized} onUpdate={patch=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch})} onRemove={()=>{focusAfterChange.current='toolbar';dispatch({type:'remove',id:workspace.id,instanceId:widget.instanceId});setMaximized(null);}} onConfigure={()=>setConfigId(widget.instanceId)} onMaximize={()=>setMaximized(selectedMax?null:widget.instanceId)} onOpen={()=>onOpen(widget.widgetId==='chart'&&widget.config.source==='equipment'?'profile':definition.module,widget.widgetId)}> {authorized&&widget.widgetId==='container'&&<ContainerContents surface={widget.surfaceOverride==='auto'?state.surface:widget.surfaceOverride} widget={widget} user={user} modules={modules} editing={editing} onUpdate={patch=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch})} onRemove={instanceId=>dispatch({type:'remove-component',id:workspace.id,parentId:widget.instanceId,instanceId})} onOpen={onOpen}/>}
- {authorized&&personal&&<DeskItem widget={widget} module={destination} onLaunch={()=>{if(destination)onOpen(destination.id as DashboardWorkspaceId);}} result={results[dataPath(widget)]} onSave={config=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch:{config}})}/>}
- {authorized&&widget.widgetId==='attendance'&&<EmbeddedAttendance compact={widget.config.compact}/>}
- {authorized&&widget.widgetId==='roster'&&<EmbeddedRoster user={user}/>}
- {authorized&&widget.widgetId==='communications'&&<EmbeddedCommunications user={user} widget={widget} onSave={config=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch:{config}})}/>}
- {authorized&&!personal&&!['container','attendance','roster','communications'].includes(widget.widgetId)&&<Component widget={widget} result={results[dataPath(widget)]} onRefresh={()=>setRefresh(v=>v+1)}/>}</WidgetFrame>;})}
+ const personal=['note','sketch','shortcut','chart'].includes(widget.widgetId);return <WidgetFrame key={widget.instanceId} widget={widget} definition={definition} editing={editing} maximized={Boolean(selectedMax)} surface={widget.surfaceOverride==='auto'?state.surface:widget.surfaceOverride} allowed={authorized} onUpdate={patch=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch})} onRemove={()=>{focusAfterChange.current='toolbar';dispatch({type:'remove',id:workspace.id,instanceId:widget.instanceId});setMaximized(null);}} onConfigure={()=>setConfigId(widget.instanceId)} onMaximize={()=>setMaximized(selectedMax?null:widget.instanceId)} onOpen={()=>onOpen(widget.widgetId==='chart'&&widget.config.source==='equipment'?'profile':definition.module,widget.widgetId)}> {activated.has(widget.instanceId)&&authorized&&widget.widgetId==='container'&&<ContainerContents attendanceSource={attendanceSource} surface={widget.surfaceOverride==='auto'?state.surface:widget.surfaceOverride} widget={widget} user={user} modules={modules} editing={editing} onUpdate={patch=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch})} onRemove={instanceId=>dispatch({type:'remove-component',id:workspace.id,parentId:widget.instanceId,instanceId})} onOpen={onOpen}/>}
+ {activated.has(widget.instanceId)&&authorized&&personal&&<DeskItem widget={widget} module={destination} onLaunch={()=>{if(destination)onOpen(destination.id as DashboardWorkspaceId);}} result={results[dataPath(widget)]} onSave={config=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch:{config}})}/>}
+ {activated.has(widget.instanceId)&&authorized&&widget.widgetId==='attendance'&&<EmbeddedAttendance compact={widget.config.compact} source={attendanceSource}/>}
+ {activated.has(widget.instanceId)&&authorized&&widget.widgetId==='roster'&&<EmbeddedRoster user={user}/>}
+ {activated.has(widget.instanceId)&&authorized&&widget.widgetId==='communications'&&<EmbeddedCommunications user={user} widget={widget} onSave={config=>dispatch({type:'update',id:workspace.id,instanceId:widget.instanceId,patch:{config}})}/>}
+ {activated.has(widget.instanceId)&&authorized&&!personal&&!['container','attendance','roster','communications'].includes(widget.widgetId)&&<Component widget={widget} result={results[dataPath(widget)]} onRefresh={()=>setRefresh(v=>v+1)}/>}</WidgetFrame>;})}
  </div>}
  </div>
  {Boolean(workspace.recycle?.length)&&<div role="status" className="embedded-toolbar"><span>{text('Removed items stay in the recycle bin until you delete them.','تبقى العناصر في السلة حتى تحذفها.')}</span><button type="button" onClick={()=>{const item=workspace.recycle!.at(-1)!;dispatch({type:'restore',id:workspace.id,instanceId:item.item.instanceId});}}>{text('Undo removal','تراجع عن الإزالة')}</button></div>}

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, FormEvent } from 'react';
 import { BriefcaseBusiness, ChevronDown, ShieldCheck, UserRoundCheck, UsersRound } from 'lucide-react';
 import {DEMO_ADMIN_EMAIL,PUBLIC_DEMO_PASSWORD} from '../lib/demo-personas';
+import {loginRetrySeconds as readLoginRetrySeconds,retryClock} from '../auth/auth-retry';
 import { useLanguage } from '../lib/LanguageContext';
 import { useTheme } from '../lib/ThemeContext';
 import { apiFetch, apiUrl } from '../lib/api';
@@ -30,6 +31,7 @@ interface LoginProps {
   onNavigateSignup: () => void;
   onPulseStateChange?: (pulseState: AuthVisualState) => void;
   focusEmailOnMount?: boolean;
+  sessionExpired?: boolean;
 }
 
 function CheckCircleIcon({ className = '' }: { className?: string }) {
@@ -93,7 +95,7 @@ function MoonIcon({ className = '' }: { className?: string }) {
   );
 }
 
-export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, focusEmailOnMount = false }: LoginProps) {
+export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, focusEmailOnMount = false, sessionExpired = false }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailTouched, setEmailTouched] = useState(false);
@@ -104,6 +106,18 @@ export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, fo
   const [isLoading, setIsLoading] = useState(false);
   const [pulseState, setPulseState] = useState<AuthVisualState>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const [loginRetryUntil,setLoginRetryUntil] = useState<number|null>(null);
+  const [loginRetrySeconds,setLoginRetrySeconds] = useState(0);
+  useEffect(() => {
+    if (loginRetryUntil === null) return;
+    const update = () => {
+      const left=Math.max(0,Math.ceil((loginRetryUntil-Date.now())/1000));
+      setLoginRetrySeconds(left);
+      if (!left) setLoginRetryUntil(null);
+    };
+    update();const timer=window.setInterval(update,1000);
+    return () => window.clearInterval(timer);
+  }, [loginRetryUntil]);
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryMethod, setRecoveryMethod] = useState<'email' | 'admin' | 'security'>('email');
@@ -153,6 +167,7 @@ export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, fo
   ], [t]);
 
   const handleDemoSession = (role: PortfolioDemoRole) => {
+    if (loginRetrySeconds > 0) return;
     if (isOffline) {
       setPulseState('error');
       setErrorMsg(t('login.offlineSignIn'));
@@ -195,6 +210,7 @@ export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, fo
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loginRetrySeconds > 0) return;
     setLoginSubmitted(true);
 
     if (isOffline) {
@@ -224,6 +240,10 @@ export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, fo
       });
       
       const data = await res.json();
+      if (res.status === 429) {
+        const seconds=readLoginRetrySeconds(res.headers,data);
+        if(seconds!==null){setLoginRetrySeconds(seconds);setLoginRetryUntil(Date.now()+seconds*1000);}
+      }
       
       if (data.success) {
         setPulseState('success');
@@ -413,6 +433,7 @@ export function Login({ onLoginSuccess, onNavigateSignup, onPulseStateChange, fo
         </div>
 
         <form ref={loginFormRef} onSubmit={handleSubmit} className="space-y-4">
+          {sessionExpired && <p role="status" className="mb-3 rounded-lg border border-[var(--stanza-border-default)] p-3 text-sm">{isRtl ? 'انتهت جلستك أو تم إلغاؤها. سجّل الدخول مرة أخرى.' : 'Your session has expired or was revoked. Please sign in again.'}</p>}
           <div className="space-y-2">
             <label className="text-xs font-medium text-emerald-700/80 dark:text-emerald-100/70 tracking-wide uppercase px-1">{t('login.corporateId')}</label>
             <input 
@@ -489,6 +510,8 @@ className={`stanza-login-input w-full bg-white/80 dark:bg-[#04110d]/80 border bo
               </div>
             )}
 
+          {loginRetrySeconds > 0 && <p role="status" aria-live="off" className="mt-2 text-xs text-slate-600 dark:text-emerald-100/70">{lang==='ar'?'يمكنك المحاولة مجددًا خلال':'Try again in'} <span dir="ltr">{retryClock(loginRetrySeconds)}</span></p>}
+
           {isOffline && !errorMsg && (
             <p className="rounded-lg border border-amber-300/20 bg-amber-500/10 p-3 text-xs text-amber-100">
               {t('login.offline')}
@@ -497,7 +520,7 @@ className={`stanza-login-input w-full bg-white/80 dark:bg-[#04110d]/80 border bo
 
           <button 
             type="submit"
-            disabled={isLoading || isPasskeyLoading || pulseState === 'success' || isOffline}
+            disabled={isLoading || isPasskeyLoading || pulseState === 'success' || isOffline || loginRetrySeconds > 0}
             className={`relative w-full overflow-hidden flex items-center justify-center gap-2 mt-4 px-4 py-3 rounded-lg font-medium text-sm transition-all duration-300 ${
               pulseState === 'success' ? "bg-emerald-600 text-white" : 
               pulseState === 'error' ? "bg-red-600/90 text-white" :
@@ -581,7 +604,7 @@ className={`stanza-login-input w-full bg-white/80 dark:bg-[#04110d]/80 border bo
                       <button
                         key={role}
                         type="button"
-                        disabled={!showDemoAccounts || isLoading || isPasskeyLoading}
+                        disabled={!showDemoAccounts || isLoading || isPasskeyLoading || loginRetrySeconds > 0}
                         tabIndex={showDemoAccounts ? 0 : -1}
                         aria-pressed={selected}
                         aria-label={`${label}. ${description}. ${action}`}

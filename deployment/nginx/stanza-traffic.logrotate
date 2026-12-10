@@ -1,0 +1,18 @@
+# Candidate only; install AFTER approval, with its dedicated one-minute timer.
+# Exact dedicated path; excludes backups, keys, application files and other logs.
+/var/log/nginx/stanza/traffic.log {
+ daily
+ maxsize 5M
+ rotate 14
+ compress
+ delaycompress
+ missingok
+ notifempty
+ create 0640 www-data adm
+ sharedscripts
+ postrotate
+  /usr/sbin/nginx -s reopen
+ endscript
+}
+# Size is checked periodically, not an instantaneous hard cap. Disk monitoring
+# and existing latched write protection remain required under abusive traffic.

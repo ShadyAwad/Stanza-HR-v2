@@ -85,6 +85,7 @@ const permittedPulseFiles = new Set([
   'src/components/locations/LocationsPanel.tsx',
 ]);
 const permittedSpinnerFiles = new Set([
+  'src/components/ui/WorkflowAction.tsx',
   'src/pages/Dashboard.tsx',
   'src/components/audit/AuditTrailPanel.tsx',
   'src/components/assets/AssetFormDialog.tsx',
@@ -200,7 +201,7 @@ check('physical toggle tracks retain token-owned on/off colors without fighting 
   /:not\(\.stanza-toggle-track\)(?::not\(\.stanza-tab--underline\))?:hover/.test(interactionStyles));
 check('interaction transitions never use transition all', !/transition\s*:\s*all/i.test(interactionStyles));
 check('Settings lazy mounting retains a short compositor-safe entry transition', dashboard.includes('stanza-accordion-content') && styles.includes('@keyframes stanza-accordion-enter'));
-check('Dashboard local entry transitions do not eagerly load Motion', !dashboard.includes("from 'motion/react'") && dashboard.includes('stanza-workspace-enter') && !readFileSync('src/components/attendance/AttendanceTerminal.tsx', 'utf8').includes('motion/react'));
+check('Dashboard shared layout does not eagerly load Motion', !dashboard.includes("from 'motion/react'") && dashboard.includes('stanza-module-viewport') && !readFileSync('src/components/attendance/AttendanceTerminal.tsx', 'utf8').includes('motion/react'));
 check('interaction polish respects reduced motion', styles.includes('.stanza-accordion-content { animation: none; }') && styles.includes('.stanza-workspace-enter,') && styles.includes('transition-duration: 1ms'));
 check('MapLibre manual chunk does not capture entry dependencies', viteConfig.includes('onlyExplicitManualChunks: true'));
 check('lanyard uses one explicitly advanced Canvas', (lanyard.match(/<Canvas/g) || []).length === 1 && lanyard.includes('frameloop="never"'));
@@ -472,7 +473,7 @@ check('tutorial eligibility remains stable across active-item and attention-badg
 check('mobile dashboard removes oversized filtered glows while preserving its base atmosphere', styles.includes('.stanza-light-glow-top,') && styles.includes('.stanza-dark-glow-soft') && styles.includes('display: none !important;') && !styles.includes('.stanza-light-atmosphere,\n    .stanza-light-glow-top'));
 check('mobile opaque workspace chrome does not retain backdrop sampling', styles.includes('.stanza-navigation-shell,\n    .dashboard-workspace-content') && styles.includes('-webkit-backdrop-filter: none !important;'));
 check('retired contextual tabs are absent from the live DOM', dashboard.includes('{false && <div className="hidden">'));
-check('desktop Launcher mode excludes the mobile tree while mobile exit retains its existing presence lifecycle', navigation.includes("(isMobileLayout ? (showMobileNavigation || mobilePresent) : desktopMode === 'rail') && <aside") && navigation.includes('inert={isMobileLayout && !showMobileNavigation}'));
+check('desktop Launcher mode excludes the mobile tree while mobile exit retains its existing presence lifecycle', navigation.includes("(isMobileLayout ? (showMobileNavigation || mobilePresent) : desktopMode === 'rail') && <aside") && navigation.includes('inert={isMobileLayout && (!showMobileNavigation || blockingModal)}') && navigation.includes('hidden={isMobileLayout && blockingModal}'));
 check('launcher open state remains local to Navigation and is not mirrored through Dashboard',
   navigation.includes('const [open, setOpenState] = useState(false);') &&
   navigation.includes("recordDevInteraction(name, () => setOpenState(next))") &&

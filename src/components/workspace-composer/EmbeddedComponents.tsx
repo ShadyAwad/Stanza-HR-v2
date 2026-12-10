@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {AuthUser} from '../../auth/auth-contract';
-import {apiFetch,apiUrl} from '../../lib/api';
+import {apiFetch,apiFetchShared,apiUrl} from '../../lib/api';
 import {readApiJson} from '../../lib/api-response';
 import {useLanguage} from '../../lib/LanguageContext';
 import {AttendanceTerminal} from '../attendance/AttendanceTerminal';
@@ -11,19 +11,21 @@ import type {WidgetConfig} from './widget-catalog';
 async function request(url:string,body?:unknown){
  return readApiJson(await apiFetch(apiUrl(url),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
 }
-function useSnapshot(url:string){
+export type AttendanceSource={data:any;error:string;refresh:()=>void};
+function useSnapshot(url:string,enabled=true){
  const [data,setData]=useState<any>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  const refresh=useCallback(()=>setRevision(n=>n+1),[]);
  useEffect(()=>{
+  if(!enabled)return;
   const controller=new AbortController();setData(null);setError('');
-  void apiFetch(apiUrl(url),{signal:controller.signal}).then(r=>readApiJson(r)).then(value=>{if(!controller.signal.aborted)setData(value);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
+  void apiFetchShared(apiUrl(url),{signal:controller.signal}).then(r=>readApiJson(r)).then(value=>{if(!controller.signal.aborted)setData(value);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
   return()=>controller.abort();
- },[url,revision]);
+ },[url,revision,enabled]);
  return {data,error,refresh};
 }
-export function EmbeddedAttendance({compact=false}:{compact?:boolean}){
+export function EmbeddedAttendance({compact=false,source}:{compact?:boolean;source?:AttendanceSource}){
  const {isRtl}=useLanguage(),text=(en:string,ar:string)=>isRtl?ar:en;
- const snapshot=useSnapshot('/api/clock-status'),policy=useSnapshot('/api/attendance/policy');
+ const local=useSnapshot('/api/clock-status',!source),snapshot=source??local,policy=useSnapshot('/api/attendance/policy');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[early,setEarly]=useState<any>(null);
  const pending=useRef(false),attendance=snapshot.data?.attendance,mode=policy.data?.attendanceLocationMode;
  const mutate=async(url:string,body:unknown)=>{

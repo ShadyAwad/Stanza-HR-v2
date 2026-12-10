@@ -1,0 +1,12 @@
+# Prepared override only. Never use as a standalone deployment file.
+# Preserve the approved base configuration's non-root user, capabilities,
+# no-new-privileges, private bindings, /data:ro mounts and resource settings.
+services:
+  web:
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m,mode=1777
+  worker:
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=64m,mode=1777

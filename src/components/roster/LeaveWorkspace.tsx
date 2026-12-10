@@ -10,6 +10,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
+import {createPortal} from 'react-dom';
 import {
   useCallback,
   useEffect,
@@ -378,20 +379,27 @@ function calendarDays(startDate: string, endDate: string) {
 function useDialog(open: boolean, onClose: () => void) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
-    window.setTimeout(() => dialog?.querySelector<HTMLElement>(focusableSelector)?.focus(), 0);
+    // The dialog is portaled outside the application root: native inert blocks
+    // background clicks, tab stops and assistive navigation without z-index tricks.
+    const root = document.getElementById('root');
+    const wasInert = root?.inert ?? false;
+    if (root) root.inert = true;
+    const focusTimer = window.setTimeout(() => dialog?.querySelector<HTMLElement>(focusableSelector)?.focus(), 0);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== 'Tab' || !dialog) return;
-      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector));
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter(node => node.getClientRects().length > 0);
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -405,10 +413,12 @@ function useDialog(open: boolean, onClose: () => void) {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKeyDown);
-      restoreFocusRef.current?.focus();
+      if (root) root.inert = wasInert;
+      if (restoreFocusRef.current?.isConnected) restoreFocusRef.current.focus();
     };
-  }, [onClose, open]);
+  }, [open]);
 
   return dialogRef;
 }
@@ -425,22 +435,40 @@ function LeaveDialog({
   children: ReactNode;
 }) {
   const dialogRef = useDialog(open, onClose);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const viewport = window.visualViewport;
+    const update = () => {
+      const overlay = overlayRef.current;
+      if (!overlay) return;
+      if (!window.matchMedia('(max-width: 767px)').matches) {
+        overlay.style.top = ''; overlay.style.height = ''; overlay.style.bottom = ''; return;
+      }
+      overlay.style.top = `${viewport?.offsetTop ?? 0}px`;
+      overlay.style.height = `${viewport?.height ?? window.innerHeight}px`;
+      overlay.style.bottom = 'auto';
+    };
+    update(); viewport?.addEventListener('resize', update); viewport?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    return () => { viewport?.removeEventListener('resize', update); viewport?.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
+  }, [open]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/65 p-2 sm:items-center sm:p-4" role="presentation">
+  return createPortal(
+    <div ref={overlayRef} className="fixed inset-0 z-[70] flex items-end justify-center bg-black/65 p-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-[max(.5rem,env(safe-area-inset-top))] sm:items-center sm:p-4" role="presentation">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="leave-dialog-title"
-        className="leave-dialog max-h-[calc(100dvh-1rem)] w-full max-w-2xl overflow-y-auto rounded-xl border border-emerald-500/20 p-4 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-6"
+        className="leave-dialog max-h-full w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border border-emerald-500/20 p-4 shadow-2xl sm:p-6 md:max-h-[calc(100dvh-2rem)]"
       >
         <div className="flex items-center justify-between gap-3">
           <h3 id="leave-dialog-title" className="text-base font-bold text-slate-900 dark:text-emerald-50">{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-2 text-slate-500 transition hover:bg-emerald-500/10 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:text-emerald-100/60"
+            className="stanza-close-action"
             aria-label={title}
           >
             <X className="h-5 w-5" />
@@ -448,7 +476,7 @@ function LeaveDialog({
         </div>
         {children}
       </div>
-    </div>
+    </div>, document.body
   );
 }
 

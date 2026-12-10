@@ -61,7 +61,7 @@ export function AttendanceWorkspace({ attendance, employeeId, hasShift, canReque
   const selected=policy?.breakPolicies.find(p=>p.id===selection);
   const updateEntry=(index:number,change:Partial<BreakPolicy>)=>setDraft(d=>d?{...d,breakPolicies:d.breakPolicies.map((p,i)=>i===index?{...p,...change}:p)}:d);
   const loadHistory=(nextPage=0)=>run(async()=>{const q=new URLSearchParams({from,to,state,location,employee:employeeFilter,page:String(nextPage),exceptions:String(exceptions)});const result=await api('/api/attendance/history?'+q);setHistory(result.logs);setHasMore(result.hasMore);setPage(nextPage);},false);
-  return <section className="relative z-10 mt-4 w-full space-y-4 text-start" dir={isRtl?'rtl':'ltr'}>
+  return <section data-attendance-workspace className="relative z-10 mt-4 w-full space-y-4 text-start" dir={isRtl?'rtl':'ltr'}>
     {error&&<p role="alert" className="rounded-lg border border-red-500/30 p-3 text-sm">{error}</p>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     <div className={`attendance-breaks ${unresolved.length?'border-amber-500/60':'border-[var(--stanza-border-subtle)]'}`}>

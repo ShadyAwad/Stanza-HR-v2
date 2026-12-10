@@ -13,6 +13,16 @@ export default function SummaryWidget({widget,result,onRefresh}:{widget:WidgetIn
  if(!result)return <p role="status">{text('Loading…','جار التحميل…')}</p>;
  if(result.error)return <p role="alert">{result.error}</p>;
  const data=result.data;
+ if(widget.widgetId==='workforce'){
+  const overview=data?.overview;
+  const metrics=[['employeeCount','Active employees','الموظفون النشطون'],['departments','Departments','الأقسام'],['teams','Teams','الفرق']];
+  return <dl className="composer-workforce-metrics">{metrics.map(([key,en,ar])=><div key={key}><dt>{text(en,ar)}</dt><dd>{typeof overview?.[key]==='number'&&Number.isSafeInteger(overview[key])&&overview[key]>=0?overview[key].toLocaleString(isRtl?'ar':'en'):text('Unavailable','غير متاح')}</dd></div>)}</dl>;
+ }
+
+ if(widget.config.compact&&['leave','expenses'].includes(widget.widgetId)){
+  const total=data?.total;
+  return <><p className="composer-pending-count">{typeof total==='number'&&Number.isSafeInteger(total)&&total>=0?total.toLocaleString(isRtl?'ar':'en'):text('Unavailable','غير متاح')}</p><p>{text('Pending in your authorized scope','معلقة ضمن نطاق صلاحياتك')}</p></>;
+ }
  if(widget.widgetId==='attendance')return <><p className="composer-metric">{data.isClockedIn?text('Clocked in','داخل الدوام'):text('Clocked out','خارج الدوام')}</p>{!widget.config.compact&&<p>{data.clockedIn?new Date(data.clockedIn).toLocaleString(isRtl?'ar':'en'):text('No active shift.','لا يوجد دوام نشط.')}<br/>{data.locationStatus||''}</p>}</>;
  if(widget.widgetId==='equipment')return <>{(data.assets??[]).length?<ul className="composer-records">{data.assets.slice(0,widget.config.limit||5).map((a:any)=><li key={a.id}><strong>{a.name}</strong><p><bdi dir="ltr">{a.assetTag}</bdi> · {assetLabel(a.condition,isRtl)} · {assetLabel(a.status,isRtl)}</p>{a.status==='active'&&<SupportRequestButton asset={a} onCreated={onRefresh}/>}</li>)}</ul>:<p>{text('No equipment assigned.','لا توجد عهدة مسندة.')}</p>}</>;
  if(widget.widgetId==='goals')return <>{error&&<p role="alert">{error}</p>}<ul className="composer-records">{[...(data.overdueGoals??[]),...(data.goals??[])].slice(0,widget.config.limit||5).map((g:any)=><li key={g.id}><strong>{g.title}</strong><p>{g.status} · {g.dueDate??g.weekStart}</p>{data.capabilities?.canComplete&&['pending','in_progress'].includes(g.status)&&<button disabled={busy!==null} type="button" onClick={async()=>{setBusy(g.id);setError('');try{const r=await apiFetch('/api/roster/goals/'+g.id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'completed'})});const d=await r.json();if(!r.ok)throw Error(d.error||'Task update failed.');onRefresh?.();}catch(e){setError((e as Error).message);}finally{setBusy(null);}}}>{busy===g.id?text('Saving…','جار الحفظ…'):text('Mark completed','وضع علامة مكتمل')}</button>}</li>)}</ul>{!(data.goals?.length||data.overdueGoals?.length)&&<p>{text('No tasks this week.','لا توجد مهام لهذا الأسبوع.')}</p>}</>;

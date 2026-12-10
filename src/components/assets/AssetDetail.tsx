@@ -27,7 +27,7 @@ export function AssetDetail({id,user,revision,onClose,onEdit,onChanged}:{id:stri
  }catch(e){setError((e as Error).message);}finally{setBusy(false);}};
  const openMode=(value:string)=>{setCondition(asset?.condition||'good');setNote('');setEmployee('');setPeople([]);setExpectedReturn('');setMode(value);};
  return <section ref={root} tabIndex={-1} className="assets-detail" aria-label={text('Asset detail','تفاصيل الأصل')} dir={isRtl?'rtl':'ltr'}>
- <header className="assets-heading"><h3>{asset?.name||text('Asset detail','تفاصيل الأصل')}</h3><button className="assets-control" type="button" onClick={onClose} aria-label={text('Close asset detail','إغلاق تفاصيل الأصل')}><StanzaIcon name="close"/></button></header>
+ <header className="assets-heading"><h3>{asset?.name||text('Asset detail','تفاصيل الأصل')}</h3><button className="stanza-close-action" type="button" onClick={onClose} aria-label={text('Close asset detail','إغلاق تفاصيل الأصل')}><StanzaIcon name="close"/></button></header>
  {error&&<p role="alert">{error}</p>}{!asset&&!error&&<p role="status">{text('Loading asset…','جار تحميل الأصل…')}</p>}
  {asset&&(()=>{const actions=assetActions(asset.status,permissions);return <>
  <p><bdi className="assets-identifier" dir="ltr">{asset.assetTag}</bdi> · {assetLabel(asset.category,isRtl)}</p>

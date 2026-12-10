@@ -21,7 +21,7 @@ export async function seedDemo() {
         console.log('Reconciled fixture rows:', Object.fromEntries([...ctx.tables].map(([table, ids]) => [table, ids.size])));
         console.log('Employees:', ctx.people.size, 'Departments:', ctx.departments.size, 'Currency:', ctx.currency, 'Attendance location mode:', ctx.mode, 'Company loans:', ctx.loans);
         console.log('Demo login identities:', [DEMO_ADMIN_EMAIL,...['admin', 'manager', 'employee'].map(emailFor)].join(', '));
-        console.log('Existing passwords preserved. New fixture accounts use DEMO_PASSWORD except the published Login Demo Admin; passwords omitted. No delivery jobs queued.');
+        console.log('Public shortcut accounts use the published demo credential; other existing passwords are preserved and new private fixture accounts use DEMO_PASSWORD. Passwords omitted. No delivery jobs queued.');
     }
     catch (error) {
         await client.query('ROLLBACK');

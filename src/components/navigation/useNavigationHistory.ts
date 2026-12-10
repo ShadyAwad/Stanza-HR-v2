@@ -68,5 +68,5 @@ export function useNavigationHistory(destination: string, allowed: (value: strin
   }, [destination, scope, ready]);
   const back = historyTarget(timeline,-1,allowed), forward = historyTarget(timeline,1,allowed);
   const go = (index: number | null) => {if (index !== null) window.history.go(index - timeline.index);};
-  return {canBack: back !== null, canForward: forward !== null, back: () => go(back), forward: () => go(forward)};
+  return {ready: ready && timeline.entries.length > 0, canBack: back !== null, canForward: forward !== null, back: () => go(back), forward: () => go(forward)};
 }

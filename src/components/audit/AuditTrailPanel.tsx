@@ -1,3 +1,5 @@
+import {readAuditRoute,auditApiQuery,auditRouteQuery,EMPTY_AUDIT_FILTERS,type AuditFilters} from './audit-query-state';
+import { Surface } from '../ui/Surface';
 import {RefreshButton} from '../ui/RefreshButton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -50,23 +52,7 @@ type AuditResponse = {
   events: AuditEvent[];
 };
 
-type AuditFilters = {
-  action: string;
-  module: string;
-  actorId: string;
-  dateFrom: string;
-  dateTo: string;
-  search: string;
-};
-
-const EMPTY_FILTERS: AuditFilters = {
-  action: '',
-  module: '',
-  actorId: '',
-  dateFrom: '',
-  dateTo: '',
-  search: '',
-};
+const EMPTY_FILTERS = EMPTY_AUDIT_FILTERS;
 
 const ACTION_TRANSLATIONS: Record<string, TranslationKey> = {
   'attendance.clock_in': 'audit.action.clockIn',
@@ -120,20 +106,7 @@ const MODULE_TRANSLATIONS: Record<string, TranslationKey> = {
 };
 
 function readInitialFilters() {
-  if (typeof window === 'undefined') return { page: 1, filters: EMPTY_FILTERS };
-  const params = new URLSearchParams(window.location.search);
-  const pageValue = Number(params.get('page'));
-  return {
-    page: Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1,
-    filters: {
-      action: params.get('action') || '',
-      module: params.get('module') || '',
-      actorId: params.get('actorId') || '',
-      dateFrom: params.get('dateFrom') || '',
-      dateTo: params.get('dateTo') || '',
-      search: params.get('search') || '',
-    },
-  };
+ return readAuditRoute(typeof window === 'undefined' ? '' : window.location.search);
 }
 
 function humanize(value: string) {
@@ -162,13 +135,9 @@ export function AuditTrailPanel() {
   const requestRef = useRef<AbortController | null>(null);
 
   const updateUrl = useCallback((nextPage: number, nextFilters: AuditFilters) => {
-    const params = new URLSearchParams();
-    if (nextPage > 1) params.set('page', String(nextPage));
-    Object.entries(nextFilters).forEach(([key, value]) => {
-      if (value) params.set(key, value);
-    });
-    const query = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    if (new URLSearchParams(window.location.search).get('module') !== 'audit') return;
+    const query = auditRouteQuery(window.location.search,nextPage,nextFilters).toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${query}${window.location.hash}`);
   }, []);
 
   const loadEvents = useCallback(async () => {
@@ -178,23 +147,21 @@ export function AuditTrailPanel() {
     setLoading(true);
     setError('');
 
-    const params = new URLSearchParams({ page: String(page), pageSize: '25' });
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value) params.set(key, value);
-    });
+    const params = auditApiQuery(page,filters);
 
     try {
       const response = await apiFetch(apiUrl(`/api/hr/audit-events?${params}`), {
         signal: controller.signal,
       });
       const body = await response.json().catch(() => ({}));
+      if (controller.signal.aborted || requestRef.current !== controller) return;
       if (!response.ok || body.success !== true) {
         throw new Error(body.error || t('audit.error'));
       }
       setData(body as AuditResponse);
       updateUrl(page, filters);
     } catch (requestError) {
-      if ((requestError as Error).name !== 'AbortError') {
+      if (!controller.signal.aborted && requestRef.current === controller && (requestError as Error).name !== 'AbortError') {
         setError(requestError instanceof Error ? requestError.message : t('audit.error'));
       }
     } finally {
@@ -209,6 +176,16 @@ export function AuditTrailPanel() {
     void loadEvents();
     return () => requestRef.current?.abort();
   }, [loadEvents]);
+
+  useEffect(() => {
+    const restore = () => {
+      requestRef.current?.abort();
+      if (new URLSearchParams(window.location.search).get('module') !== 'audit') return;
+      const next=readInitialFilters();setPage(next.page);setDraftFilters(next.filters);setFilters(next.filters);
+    };
+    window.addEventListener('popstate',restore);
+    return () => window.removeEventListener('popstate',restore);
+  }, []);
 
   const totalPages = Math.max(1, Math.ceil((data?.total || 0) / 25));
   const actionLabel = (action: string) => ACTION_TRANSLATIONS[action] ? t(ACTION_TRANSLATIONS[action]) : t('audit.unknownAction');
@@ -241,7 +218,7 @@ export function AuditTrailPanel() {
   };
 
   return (
-    <section dir={isRtl ? 'rtl' : 'ltr'} className="stanza-audit-panel w-full min-w-0 space-y-4" aria-labelledby="audit-trail-title">
+    <Surface module dir={isRtl ? 'rtl' : 'ltr'} className="stanza-audit-panel space-y-4" aria-labelledby="audit-trail-title">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-emerald-500/15 pb-4">
         <div>
           <div className="flex items-center gap-2 stanza-accent-ink">
@@ -408,6 +385,6 @@ export function AuditTrailPanel() {
           </button>
         </div>
       </footer>
-    </section>
+    </Surface>
   );
 }

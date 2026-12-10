@@ -6,20 +6,21 @@ import { WIDGETS, canUseWidget, widgetPath } from '../src/components/workspace-c
 
 // Execute the real hook with deterministic effects/state and deferred transport.
 let state: any;
-let dependencies: unknown[] | undefined;
-let cleanup: (() => void) | undefined;
-let pendingEffect: (() => (() => void)) | undefined;
+let effectIndex=0;
+const dependencies: unknown[][] = [], cleanups: Array<(()=>void)|undefined> = [];
+let pendingEffects: Array<()=>void> = [];
+const ref={current:null as any};
 const requests: Array<{url:string;signal:AbortSignal;resolve:(value:any)=>void}> = [];
 const react = {
-  useState(initial:unknown) {
-    state ??= initial;
-    return [state, (next:any) => { state = typeof next === 'function' ? next(state) : next; }];
-  },
-  useEffect(effect:()=>(()=>void), deps:unknown[]) {
-    if (!dependencies || deps.some((value,index)=>value!==dependencies![index])) {
-      pendingEffect=effect; dependencies=deps;
-    }
-  },
+ useState(initial:unknown){state??=initial;return [state,(next:any)=>{state=typeof next==='function'?next(state):next;}];},
+ useRef(){return ref;},
+ useEffect(effect:()=>void|(()=>void),deps:unknown[]){
+  const index=effectIndex++,before=dependencies[index];
+  if(!before||deps.some((v,i)=>v!==before[i])){
+   dependencies[index]=deps;
+   pendingEffects.push(()=>{cleanups[index]?.();cleanups[index]=effect()||undefined;});
+  }
+ }
 };
 const module = {exports:{} as any};
 runInNewContext(transformSync(readFileSync('src/components/workspace-composer/useWidgetData.ts','utf8'), {loader:'ts',format:'cjs'}).code, {
@@ -34,10 +35,10 @@ runInNewContext(transformSync(readFileSync('src/components/workspace-composer/us
     throw new Error(`Unexpected dependency ${name}`);
   },
 });
-function render(paths:string[], identity='tenant:user:allowed', refresh=0) {
-  const result=module.exports.useWidgetData(paths,identity,refresh);
-  if(pendingEffect) {cleanup?.();cleanup=pendingEffect();pendingEffect=undefined;}
-  return result;
+function render(paths:string[],identity='tenant:user:allowed',refresh=0){
+ effectIndex=0;
+ const result=module.exports.useWidgetData(paths,identity,refresh);
+ const pending=pendingEffects;pendingEffects=[];pending.forEach(effect=>effect());return result;
 }
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 const expense=widgetPath('expenses');
@@ -63,5 +64,14 @@ requests[1].resolve({items:[{id:'stale'}]});await flush();
 assert.equal(Object.keys(render([expense],'other-tenant:user',1)).length,0,'late response cannot repopulate refreshed data');
 requests[2].resolve({items:[]});await flush();
 assert.equal(render([expense],'other-tenant:user',1)[expense].data.items.length,0);
-cleanup?.();assert(requests[2].signal.aborted,'unmount cancels transport');
+cleanups.forEach(cleanup=>cleanup?.());assert(requests[2].signal.aborted,'unmount cancels transport');
 console.log('PASS real widget hook: deduplication, idle stability, permission-loss clearing/no-fetch, identity isolation, refresh cancellation, stale response rejection and unmount');
+
+// A newly visible endpoint must not replay completed or pending earlier reads.
+render([expense],'incremental');requests.at(-1)!.resolve({total:0});await flush();
+const count=requests.length;
+render([expense,'/api/hr/organisation/overview'],'incremental');
+assert.equal(requests.length,count+1);
+assert.equal(render([expense,'/api/hr/organisation/overview'],'incremental')[expense].data.total,0);
+cleanups.forEach(cleanup=>cleanup?.());
+console.log('PASS viewport activation retains earlier endpoint results without duplicate requests');

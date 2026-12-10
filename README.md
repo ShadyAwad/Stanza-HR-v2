@@ -74,3 +74,33 @@ Deploy server, worker, PostgreSQL/PostGIS and Redis together. Use HTTPS and exac
 See [Communications](docs/communications.md), [attendance policy](docs/attendance-policy.md), [grievance cases](docs/grievance-case-management.md), [appearance controls](docs/appearance-polish.md), [Workspace Composer](docs/workspace-composer.md), and the [threat model](security-audit/threat-model.md) for domain-specific constraints. Outstanding debt includes the large Dashboard controller and server bootstrap, filesystem/object-storage deployment choices, provider reconciliation, and broader browser/hardware coverage. Legacy auth/catalog foundation code still performs runtime DDL; deployment under a restricted runtime role needs separate privilege verification.
 
 Production topology, rollout, health, private storage and recovery are described in [Operations](docs/operations.md). Web and worker production builds use separate entrypoints; deployments remain explicitly limited to one web replica.
+
+## Deployment and release status
+
+The existing release runs privately on native Oracle Ampere ARM64 (2 OCPUs, 12 GiB allocated memory), Ubuntu, Docker web/worker containers, private PostgreSQL with PostGIS/pgvector and Redis/BullMQ. Nginx terminates trusted HTTPS. The intended demo origin is https://stanza-hr.duckdns.org; access remains restricted pending acceptance. Stanza 2.2.0 is a local candidate, not a deployed release. [CHANGELOG.md](CHANGELOG.md) records candidate changes; source-bundled release notes become visible only with the corresponding frontend deployment. `src/lib/releases.ts` owns the displayed release version. Permanent Update history lives in Help; release-specific navigation entries disappear after acknowledgement. Candidate metadata has no production release date until publication.
+
+Only synthetic demonstration data is permitted. Shared demo identities retain normal role/scope checks and protection against destructive identity management and passkey enrollment. Portfolio deployment denies self-registration and semantic administration mutations. Uploads, multipart requests, offer PDF generation and external communications are restricted at the deployed boundary; those reverse-proxy restrictions are deployment configuration, not a claim that every local development environment enforces them. Upload storage is read-only. Experimental MCP/Qwen tooling is not enabled in runtime startup; no generative model is part of the deployed semantic navigation architecture.
+
+### Measured native baseline and limitations
+
+On December 6, 2026, a bounded loopback test on the native ARM64 host reused one synthetic employee session and issued six `GET /api/auth/session` requests per simulated client, using 1, 5, 10 and 25 concurrent clients with pauses between steps. The recorded p50/p95 values were:
+
+| Concurrent clients | Requests | p50 | p95 | HTTP errors |
+| --- | --- | --- | --- | --- |
+| 1 | 6 | 29 ms | 47 ms | 0 |
+| 5 | 30 | 38 ms | 82 ms | 0 |
+| 10 | 60 | 84 ms | 112 ms | 0 |
+| 25 | 150 | 171 ms | 205 ms | 0 |
+
+This short session-status microbenchmark excludes browser rendering, internet latency, sustained mixed workloads and concurrent inference. It is not evidence of 25-user production capacity. One cold English semantic request took about 2.10 s, including about 2.00 s embedding time, and safely returned no match; an Arabic rule-resolved request took about 40 ms and does not measure warm vector inference. The sampled web/worker memory peaks were about 565/21 MiB. These are baseline measurements from the existing release, not benchmark results for the 2.2.0 candidate.
+
+### Roadmap (not implemented by this release)
+
+- Research typo-tolerant matching, including controlled comparison of edit-distance approaches; no Levenshtein matching is introduced in 2.2.0.
+- Expand independently evaluated English, Modern Standard Arabic and Egyptian Arabic recognition coverage without weakening scope, confidence or tenant boundaries.
+- Continue physical-device accessibility, keyboard, RTL and reduced-motion testing, reliability work and dependency/security maintenance.
+- Qualify public traffic controls in dry-run mode before enforcement. Origin-side limits do not provide complete volumetric DDoS protection.
+
+Security exceptions retain their January 1, 2027 review deadline; mitigated native-library and tar findings are not described as patched. Public activation also requires operational acceptance, the outstanding independent SSH host-key verification disposition and delayed Always Free billing review. No infrastructure secrets or administrative access details belong in this repository.
+
+Deferred infrastructure work includes custom domain registration, Cloudflare integration and upstream DDoS mitigation, automated monitoring/alerting, stronger pending-job/outbox bounds, and date-format/pagination consistency. Alongside the semantic and typo-tolerance research above, these are roadmap items, not current release blockers.

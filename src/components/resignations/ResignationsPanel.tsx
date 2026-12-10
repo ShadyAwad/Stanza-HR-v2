@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import {ComposerDialog} from '../workspace-composer/ComposerDialog';
+import {WorkflowAction} from '../ui/WorkflowAction';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FileText } from 'lucide-react';
 import type { AuthUser } from '../../auth/auth-contract';
 import { apiFetch, apiUrl } from '../../lib/api';
@@ -30,7 +32,6 @@ type ResignationsPanelProps = {
   user: AuthUser;
   isOffline: boolean;
   canViewAssets: boolean;
-  onBack: () => void;
   onViewAssets: () => void;
   onChanged: () => Promise<void> | void;
 };
@@ -54,16 +55,17 @@ export function ResignationsPanel({
   user,
   isOffline,
   canViewAssets,
-  onBack,
   onViewAssets,
   onChanged,
 }: ResignationsPanelProps) {
-  const { t } = useLanguage();
+  const { t, isRtl } = useLanguage();
   const [myResignations, setMyResignations] = useState<ResignationRequest[]>([]);
   const [tenantResignations, setTenantResignations] = useState<ResignationRequest[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const updating = useRef(false);
+  const [confirmProcess, setConfirmProcess] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState<'success' | 'error'>('success');
   const [form, setForm] = useState<ResignationForm>(emptyForm);
@@ -163,6 +165,8 @@ export function ResignationsPanel({
     path: 'withdraw' | 'review' | 'process',
     body?: Record<string, string>,
   ) => {
+    if (updating.current || isOffline) return;
+    updating.current = true;
     setUpdatingId(id);
     try {
       const response = await apiFetch(apiUrl(`/api/resignations/${id}/${path}`), {
@@ -188,6 +192,7 @@ export function ResignationsPanel({
       setMessageType('error');
       setMessage(error instanceof Error ? error.message : t('dash.resignationUpdateError'));
     } finally {
+      updating.current = false;
       setUpdatingId(null);
     }
   };
@@ -196,21 +201,14 @@ export function ResignationsPanel({
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-slate-800 dark:text-slate-200">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800 dark:text-slate-200">
             <FileText className="h-4 w-4 stanza-accent-ink" />
             {t('dash.resignations')}
-          </h3>
+          </h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {t('dash.resignationsHelp')}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="rounded-lg border border-emerald-500/15 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-neutral-600 dark:text-emerald-100/60"
-        >
-          {t('dash.back')}
-        </button>
       </div>
 
       <div className="rounded-xl border border-emerald-500/15 bg-white/70 p-4 dark:bg-black/35">
@@ -315,14 +313,12 @@ export function ResignationsPanel({
                     {displayEnum(request.status)}
                   </span>
                   {request.status === 'pending' && (
-                    <button
-                      type="button"
-                      onClick={() => updateResignation(request.id, 'withdraw')}
-                      disabled={updatingId === request.id}
-                      className="text-[10px] font-bold uppercase text-red-600 dark:text-red-300"
+                    <WorkflowAction kind="withdraw" busy={updatingId === request.id} disabled={Boolean(updatingId) || isOffline} onClick={() => updateResignation(request.id, 'withdraw')}
+
+
                     >
                       {t('dash.withdraw')}
-                    </button>
+                    </WorkflowAction>
                   )}
                 </div>
               </div>
@@ -364,30 +360,24 @@ export function ResignationsPanel({
                   <div className="flex flex-wrap gap-2">
                     {request.status === 'pending' && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => updateResignation(request.id, 'review', { status: 'approved' })}
-                          className="rounded border border-emerald-500/20 px-2 py-1 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300"
+                        <WorkflowAction kind="approve" busy={updatingId === request.id} disabled={Boolean(updatingId) || isOffline} onClick={() => updateResignation(request.id, 'review', { status: 'approved' })}
+
                         >
                           {t('dash.approve')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateResignation(request.id, 'review', { status: 'rejected' })}
-                          className="rounded border border-red-500/20 px-2 py-1 text-[10px] font-bold uppercase text-red-600 dark:text-red-300"
+                        </WorkflowAction>
+                        <WorkflowAction kind="reject" busy={updatingId === request.id} disabled={Boolean(updatingId) || isOffline} onClick={() => updateResignation(request.id, 'review', { status: 'rejected' })}
+
                         >
                           {t('dash.reject')}
-                        </button>
+                        </WorkflowAction>
                       </>
                     )}
                     {request.status === 'approved' && canProcess && (
-                      <button
-                        type="button"
-                        onClick={() => updateResignation(request.id, 'process')}
-                        className="rounded border border-emerald-500/20 px-2 py-1 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300"
+                      <WorkflowAction kind="process" busy={updatingId === request.id} disabled={Boolean(updatingId) || isOffline} onClick={() => setConfirmProcess(request.id)}
+
                       >
                         {t('dash.markProcessed')}
-                      </button>
+                      </WorkflowAction>
                     )}
                   </div>
                 </div>
@@ -427,6 +417,10 @@ export function ResignationsPanel({
             )}
           </div>
         ))}
+      {confirmProcess && <ComposerDialog trapFocus title={t('dash.markProcessed')} onClose={() => { if (!updating.current) setConfirmProcess(null); }} footer={<>
+        <button type="button" className="stanza-quiet-action" disabled={Boolean(updatingId)} onClick={() => setConfirmProcess(null)}>{isRtl ? 'إلغاء' : 'Cancel'}</button>
+        <WorkflowAction kind="process" busy={Boolean(updatingId)} disabled={isOffline} onClick={async () => { await updateResignation(confirmProcess, 'process'); setConfirmProcess(null); }}>{t('dash.markProcessed')}</WorkflowAction>
+      </>}><p>{isRtl ? 'سيتم إكمال إجراءات الاستقالة وتحديث حالة الموظف. هل تريد المتابعة؟' : 'This completes resignation processing and updates the employee’s status. Continue?'}</p></ComposerDialog>}
     </div>
   );
 }
