@@ -1,8 +1,10 @@
 # Changelog
 
-## 2.2.0 — Unreleased candidate
+## 2.2.0 — 2026-12-11
 
-These changes are implemented locally and have not been deployed. The production release date will be recorded when the release is officially published.
+Stability, Interface & User Experience
+
+Official release date: December 11, 2026. The application improvements below are included in this release; deployment safeguards and deferred work are identified separately.
 
 ### Authentication and demo access
 - Synthetic demo provisioning aligns the four visible shortcuts with their standard credentials while retaining separate account permissions.
@@ -43,7 +45,7 @@ These changes are implemented locally and have not been deployed. The production
 ### Application security
 - Shared-demo identity protection normalizes equivalent route spellings before applying existing authorization checks. Tenant isolation and role boundaries remain enforced.
 
-### Deployment preparation — not activated
-- Sanitized traffic logging, bounded log rotation, resource-admission trials and read-only-root deployment settings are prepared separately. They require native qualification and explicit production activation approval.
+### Deployment safeguards
+- Native ARM64-qualified deployment safeguards include sanitized traffic logging, bounded log rotation, concurrency admission and read-only container roots. Request-rate proposals remain in observation mode; additional infrastructure work is deferred.
 
 Earlier releases have no authoritative versioned release-note archive. Git history remains the source for their changes.

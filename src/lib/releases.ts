@@ -4,11 +4,11 @@ export const RELEASE_VERSION = '2.2.0';
 export const releases: readonly ReleaseEntry[] = [
   {
     "version": "2.2.0",
-    "status": "candidate",
-    "date": null,
+    "status": "released",
+    "date": "2026-12-11",
     "title": {
-      "en": "Stability, Interface & Public Readiness",
-      "ar": "الاستقرار والواجهة والاستعداد للعرض العام"
+      "en": "Stability, Interface & User Experience",
+      "ar": "الاستقرار والواجهة وتجربة المستخدم"
     },
     "sections": [
       {
@@ -148,12 +148,12 @@ export const releases: readonly ReleaseEntry[] = [
         ]
       },
       {
-        "en": "Deployment preparation — not activated",
-        "ar": "تجهيز النشر — غير مفعّل",
+        "en": "Deployment safeguards",
+        "ar": "ضوابط حماية النشر",
         "items": [
           {
-            "en": "Sanitized traffic logging, bounded log rotation, resource-admission trials and read-only-root deployment settings are prepared separately. They require native qualification and explicit production activation approval.",
-            "ar": "جُهزت سجلات مرور منقحة وتدوير محدود وتجارب قبول الموارد وإعدادات نشر بجذر للقراءة فقط بشكل منفصل، وتتطلب اختباراً أصلياً وموافقة صريحة قبل تفعيلها في الإنتاج."
+            "en": "Native ARM64-qualified deployment safeguards include sanitized traffic logging, bounded log rotation, concurrency admission and read-only container roots. Request-rate proposals remain in observation mode; additional infrastructure work is deferred.",
+            "ar": "تشمل ضوابط النشر المختبرة على أجهزة ARM64 الأصلية سجلات مرور منقحة وتدويراً محدوداً وقبولاً للطلبات وفق التزامن وجذور حاويات للقراءة فقط. تبقى مقترحات معدلات الطلبات في وضع المراقبة، وتؤجَّل أعمال البنية التحتية الإضافية."
           }
         ]
       }
