@@ -1,34 +1,35 @@
 # Northstar Systems demo seed
 
-The seed populates only the positively identified `stanza-demo` tenant. All people, company stories and monetary amounts are fictional. No email is sent. Existing demo passwords are preserved; no credentials are stored in this document.
+The seed populates only the positively identified `stanza-demo` tenant. All people, company stories and monetary amounts are fictional. No email is sent. The guarded seed reconciles mismatched hashes for the four public shortcuts. Never use a real tenant.
 
 ## Accounts and company
 
 | Account | Fictional person | Experience |
 | --- | --- | --- |
-| admin@stanza-demo.com | Nadia Farouk | HR Admin, HR Morning workspace |
-| manager@stanza-demo.com | Omar Mansour | Engineering manager, four direct reports, Team Overview |
-| employee@stanza-demo.com | Sarah Hassan | Engineering employee, My Day |
+| Full Demo | Leila Tarek | Tenant-wide exploration without operator access |
+| HR / Hiring | Nadia Farouk | Recruitment and workforce |
+| Manager Demo | Omar Mansour | Engineering manager, team roster and goals |
+| Employee Demo | Sarah Hassan | Engineering employee, personal schedule and equipment |
 
-There are 24 employees (23 active and one terminated), eight departments, eight teams and 23 titles. Departments are Executive, Human Resources, Engineering, Product, Finance, Operations, Sales & Success, and IT. Cairo HQ and Alexandria Office have valid 300 m PostGIS boundaries. The older Headquarters location remains for existing records.
+The base fixtures cover 24 employees (23 active and one terminated) in addition to the separate Full Demo persona, with eight departments, eight teams and 23 titles. Departments are Executive, Human Resources, Engineering, Product, Finance, Operations, Sales & Success, and IT. Cairo HQ and Alexandria Office have valid 300 m PostGIS boundaries. The older Headquarters location remains for existing records.
 
 Sarah reports to Omar, has nine recent completed shifts, a laptop and access card, approved historical and pending future leave, a completed accessibility goal/task, two expenses, two fictional grievances and a completed loan. Other employees provide contrasting manager, HR, payroll, operations and new-hire examples.
 
 ## Guarded commands
 
-Apply current migrations first. Configure DATABASE_URL and DEMO_PASSWORD privately in the local environment. DEMO_PASSWORD must be at least 12 characters and applies only to newly created accounts. Existing hashes are never replaced.
+Apply current migrations first. Configure DATABASE_URL and DEMO_PASSWORD privately in the local environment. DEMO_PASSWORD must be at least 12 characters and is used for new employees outside the shortcut set. The [organisation seed](../scripts/demo/organisation.ts) and [Full Demo provisioner](../scripts/demo/admin-persona.ts) handle the visible shortcuts separately.
 
-Example PowerShell configuration for the inspected local database:
+Example PowerShell configuration for an isolated local example database:
 
 ```powershell
 $env:NODE_ENV='demo'
 $env:STANZA_DEMO_ENV='true'
 $env:ALLOW_DEMO_DATA_MUTATION='true'
 $env:ALLOW_TEST_DATA_MUTATION='true'
-$env:DEMO_DATABASE_NAME='horizon_hr'
-$env:DEMO_DATABASE_ALLOWLIST='localhost:5432/horizon_hr'
+$env:DEMO_DATABASE_NAME='stanza_demo_local'
+$env:DEMO_DATABASE_ALLOWLIST='localhost:5432/stanza_demo_local'
 # Required only for the inspected legacy tenant lacking an is_demo_tenant column:
-$env:DEMO_TENANT_ID='f1d48ba8-7ef6-4cff-b9f6-abc38efaa7dd'
+# $env:DEMO_TENANT_ID='<verified-local-demo-tenant-uuid>'
 # Configure DEMO_PASSWORD privately; do not commit it.
 npm run db:seed:demo
 npm run db:seed:demo
@@ -78,10 +79,10 @@ The seeder imports no delivery queue and invokes no provider. Simulated sent/fai
 
 ## Workspace Composer
 
-The existing browser-local preference store bootstraps HR Morning, Team Overview or My Day only for authenticated users of stanza-demo without saved preferences. Each widget passes the existing permission check. Existing saved layouts always win; non-demo users retain existing defaults. No server workspace schema, observer, polling loop or recurring worker is introduced.
+The existing browser-local preference store bootstraps Demo Overview, Hiring Desk, Team Overview or My Day only for authenticated users of stanza-demo without saved preferences. Each widget passes the existing permission check. Existing saved layouts always win; non-demo users retain existing defaults. Offscreen panels can defer reads. Preset selection needs no server workspace schema or recurring worker.
 
 ## Reset contract
 
-Reset deletes only allowlisted manifest IDs in FK order, including transactional/derived fixture data and newly created fictional staff. The tenant and three primary login identities/passwords remain. Built-in roles, shared catalogues, schema, tenant settings, legacy data and unowned manual rows remain. Append-only grievance children are deleted only by their legitimate parent cascade. FK references from manual data that prohibit fixture deletion abort and roll back reset rather than discarding that manual data. Reset is therefore intentionally narrower than the previous whole-tenant wipe. Browser-local Composer layouts remain.
+Reset deletes only allowlisted manifest IDs in FK order, including transactional/derived fixture data and newly created fictional staff. The tenant and three base role identities and their passwords remain. Built-in roles, shared catalogues, schema, tenant settings, legacy data and unowned manual rows remain. Append-only grievance children are deleted only by their legitimate parent cascade. FK references from manual data that prohibit fixture deletion abort and roll back reset rather than discarding that manual data. Reset is therefore intentionally narrower than the previous whole-tenant wipe. Browser-local Composer layouts remain.
 
 The seed test executes the real reset service inside a transaction and rolls it back, preserving the demo for browsing. This verifies ordering/scope without leaving the demo empty.

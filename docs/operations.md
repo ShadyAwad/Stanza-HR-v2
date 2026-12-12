@@ -36,7 +36,7 @@ Communications uses persisted message states and deterministic job IDs. Required
 
 ## Private files and R2
 
-Mount durable writable storage at all four configured upload directories. Back up profile images, feed images, asset evidence and grievance attachments. Private APIs authorize tenant/domain access before reading and use private/no-store responses. Grievance keys are randomized, traversal-checked, and MIME/size validation remains server-side. Public avatar behavior is intentional and unchanged.
+The public 2.2.0 demo denies multipart, upload and offer PDF routes and mounts upload storage read-only. For separately authorized upload-enabled deployments, mount durable writable storage at all four configured upload directories. Back up profile images, feed images, asset evidence and grievance attachments. Private APIs authorize tenant/domain access before reading and use private/no-store responses. Grievance keys are randomized, traversal-checked, and MIME/size validation remains server-side. Public avatar behavior is intentional and unchanged.
 
 The grievance storage contract accepts private local storage or an injected object transport. R2 is a suitable future transport through its authenticated S3-compatible API (region auto). Keep r2.dev and public custom-domain access disabled, scope server-only credentials to the bucket, and use a separate prefix/bucket per environment. R2 credentials and an S3 transport are not configured or remotely verified here; the shipped backend remains durable filesystem storage. Existing keys must be migrated deliberately before swapping a backend. Do not expose signed/object URLs without repeating authorization. Object deletion must follow database lifecycle policy; do not expire grievance attachments merely because they are old.
 
@@ -54,7 +54,7 @@ Hashed /assets files cache immutably; HTML revalidates. API responses default to
 
 ## Time-limited portfolio dependency exception: SEC-2026-12-02-TAR
 
-The repository owner authorized this restricted release-candidate exception on December 2, 2026 and its extension to all 19 listed advisories on December 4, 2026 after the CPU-only extraction/listing-path review. It does not authorize public deployment. Review no later than **January 1, 2027**, or immediately if any condition below changes. Re-run both npm audits at review; do not suppress, dismiss, or describe these findings as fixed.
+The repository owner authorized this restricted release-candidate exception on December 2, 2026 and its extension to all 19 listed advisories on December 4, 2026 after the CPU-only extraction/listing-path review. That exception alone did not authorize publication. Separate owner approval covered the December 11 synthetic demo launch without changing the review deadline. Review no later than **January 1, 2027**, or immediately if any condition below changes. Re-run both npm audits at review; do not suppress, dismiss, or describe these findings as fixed.
 
 The production dependency chain is `@huggingface/transformers@3.8.1 -> onnxruntime-node@1.21.0 -> tar@7.5.24`. ONNX declares tar as a required dependency, so it remains in the runtime installation even with `npm ci --omit=dev`. No dependencies are manually deleted, and no incompatible tar 8 override is used. The compatible tar 7.5.24 patch fixes [GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp); **19 advisories remain, with package-level severity high**, as assessed December 4, 2026. This is mitigation and temporary risk acceptance, not complete remediation.
 
@@ -133,18 +133,18 @@ The original images remain unchanged until separately approved replacements are 
 
 The remaining OS advisory review identified no additional immediate package upgrade for the qualified restricted profile beyond the six pinned backports. This is a scoped release assessment, not a claim that every installed component is unaffected. Preserve the per-advisory residual review evidence and reassess when inputs, native libraries or operator workflows change.
 
-Both web and worker must run non-root with a read-only root filesystem, `--cap-drop ALL` and `--security-opt no-new-privileges`, explicit writable data mounts, private PostgreSQL/Redis, and synthetic records only. Maintain the existing request/file/pixel limits. No visitor shell, arbitrary native-model loading, untrusted archive extraction/listing, remote MCP, generative fallback or Linux locale/environment configuration is exposed. These restrictions are required for the local-privilege and operator-only advisory disposition; image `USER node` alone is insufficient. Native Oracle host configuration remains to be verified before deployment.
+Both web and worker must run non-root with a read-only root filesystem, `--cap-drop ALL` and `--security-opt no-new-privileges`, explicit writable data mounts, private PostgreSQL/Redis, and synthetic records only. Maintain the existing request/file/pixel limits. No visitor shell, arbitrary native-model loading, untrusted archive extraction/listing, remote MCP, generative fallback or Linux locale/environment configuration is exposed. These restrictions are required for the local-privilege and operator-only advisory disposition; image `USER node` alone is insufficient. The December 11 ARM64 deployment verified non-root execution, read-only roots, dropped capabilities and no-new-privileges for both services.
 
 The pinned native image parser rejected benign SVG declarations selecting ISO-2022-CN-EXT, CP949, EUC-JISX0213 and SHIFT_JISX0213 in the focused review. This is evidence about those encoding paths, not a universal exclusion of every libc or native-code flaw. Debian backports do not establish the patch state of separately bundled vendor code. Keep those distinctions in fresh image scan results.
 
 
-## 2.2.0 closure: private resource-admission qualification
+## 2.2.0 traffic protection and requalification
 
 Read-only production investigation does not authorize any mutation. Database writes,
 credential repairs, configuration edits, container replacements and deployments each
-require separate explicit authorization. No candidate include below is active.
+require separate explicit authorization. The December 11 public rollout enabled concurrency admission, sanitized logging and rotation. The request-rate proposals remain in dry-run mode. SSH identity was verified independently through OCI. The public change removed only the application IP gate. The procedures below apply to future qualification.
 
-Withdraw the earlier global API 20/s, authentication 10/min, semantic 1/s and
+The team withdrew the earlier global API 20/s, authentication 10/min, semantic 1/s and
 report 12/min proposals. Shared time-window quotas can deny legitimate users after an attacker
 consumes them. Preserve the existing Express brute-force protections and shared
 60/15-minute expensive-API quota. Passive session reads, logout and revocation must
@@ -154,10 +154,10 @@ not be charged to the proposed credential-action route budget. Existing per-IP
 `deployment/nginx/traffic-admission.*` prepares an isolated, loopback-only native
 acceptance profile: password 4 active globally / 2 per TCP peer; passkeys in a
 separate 4-active lane; semantic 8 globally / 4 per peer; report execution 2 globally.
-These are trial ceilings, not memory reservations or measured ARM64 capacity.
+The public deployment uses these concurrency ceilings. They do not reserve memory or establish sustainable ARM64 capacity.
 Semantic trials leave headroom below the provider's 32 total admitted requests
 (one running plus 31 waiting); report trials leave three of the web pool's five
-connections for other work. Password/passkey values need fresh native cost evidence.
+connections for other work. Recheck authentication cost before changing these limits.
 No new application queue, model or rate-limit reset is introduced.
 
 Slots release at request completion, avoiding a new minute-long global cooldown.

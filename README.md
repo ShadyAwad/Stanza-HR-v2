@@ -1,106 +1,131 @@
-# Stanza
+<img src="public/icons/stanza-192.png" width="64" alt="Stanza fingerprint">
 
-Stanza is a multi-tenant workforce operations application built as a React/Express modular monolith. It supports attendance and breaks, leave/rosters, employee organisation and roles, hiring, expenses/payroll, equipment, performance goals, grievance cases, a company feed and private Communications workflows. Workspace Composer combines authorized summary widgets with interactive Attendance controls, Weekly Roster and Communications components inside configurable containers. Embedded interactions reuse the existing module APIs and permissions; read-only summaries remain distinct from functional components.
+# Stanza HR
 
-The project is a portfolio application with fictional demo data. Its security boundaries and deployment requirements are explicit; it is not a claim of certification or operational readiness for real employee records.
+**Workforce management in English and Arabic · Built by [Shady Awad](https://github.com/ShadyAwad)**
 
-## Architecture and stack
+[Try the live demo](https://stanza-hr.duckdns.org) · [Portfolio](https://shadyawad.github.io/portfolio/) · [2.2.0 · December 11, 2026](CHANGELOG.md) · [Release CI](https://github.com/ShadyAwad/Stanza-HR-v2/actions/runs/48762432813)
 
-- React 19, TypeScript, Vite and Tailwind CSS; lazy-loaded feature modules, bilingual English/Arabic UI and RTL support.
-- Express with cookie sessions, same-origin mutation protection and centralized permission/scope checks.
-- PostgreSQL/PostGIS, parameterized SQL, composite tenant foreign keys and tenant-context RLS.
-- Redis/BullMQ and a separate worker for attendance rollups, audits and Communications dispatch; Resend is optional for email.
-- Lexical for validated feed documents, WebAuthn for passkeys, private filesystem upload storage, and a demand-rendered Three/Rapier identity badge.
+s’s working today, what changed, and what needs my approval?
 
-[Architecture](docs/architecture.md) maps domain ownership. The [request walkthrough](docs/architecture-walkthrough.md) follows frontend, API, tenant context and database execution.
+Workspace Composer lets each person put those answers in one place. A manager can keep the weekly roster beside pending requests. An employee can clock in from the same workspace they use to check their next shift. The embedded controls use the same APIs and permission checks as the full modules.
 
-## Local setup
+![Full Demo workspace showing attendance, workforce totals, approvals, hiring and the weekly roster](docs/images/composer-2.2.0.png)
 
-Use Node.js 22.12 or newer, npm, PostgreSQL 15 or newer with PostGIS available, and Redis. Create an isolated local database, then:
+*Full Demo with synthetic records. Background pattern by [Steve Schoger, Hero Patterns](https://heropatterns.com/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-```powershell
-npm ci
-Copy-Item .env.example .env
+## A short tour
+
+Choose a shortcut on the [sign-in page](https://stanza-hr.duckdns.org). All four use shared accounts with fictional records. Please keep personal information out of the demo.
+
+| Sign in as | What to try |
+| --- | --- |
+| Full Demo | Compare workforce totals with leave and expense approvals. Explore the hiring pipeline. This account has no platform or operator privileges. |
+| HR / Hiring | Follow an applicant through the pipeline, then inspect the organisation and team structure. |
+| Manager Demo | Check team requests, the weekly roster and goals. |
+| Employee Demo | Look up your schedule, attendance, goals and assigned equipment. |
+
+Press **Ctrl+K** to find a module in English or Arabic. Try switching from Full Demo to Employee Demo and compare which reports you can run. First-use workspaces follow the role. A saved layout or direct module link takes precedence.
+
+Other workflows include geofenced attendance, scheduled breaks, shift swaps, payroll and compensation, expenses, performance reviews, grievances, IT support, resignations, the company feed, private communications and audit history. Arabic layouts run right to left. **Help → Update history** keeps past release notes available after the invitation is dismissed.
+
+## Inside Stanza
+
+The React 19 client uses TypeScript, Vite and Tailwind CSS. A Node.js 22 modular monolith serves the built client and Express API. A second process handles background work.
+
+```mermaid
+flowchart LR
+  Browser -->|HTTPS| Nginx
+  Nginx -->|loopback| Web["Express + React assets"]
+  Web --> DB[("PostgreSQL + PostGIS + pgvector")]
+  Web -->|enqueue| Redis[("Redis")]
+  Worker["BullMQ worker"] <-->|jobs and acknowledgements| Redis
+  Worker --> DB
+  Web -->|local CPU| Model["MiniLM via Transformers.js / ONNX Runtime"]
 ```
 
-Configure DATABASE_URL privately. Set APP_BASE_URL and WebAuthn origin/RP ID for the browser origin; leave VITE_API_BASE_URL empty for same-origin requests. Redis defaults to 127.0.0.1:6379; REDIS_URL overrides host/port. Email and extraction adapters are optional. Secrets belong only in the ignored environment, never in VITE_ variables.
+**Where access is decided.** A session identifies the caller. The server checks the operation and its scope, such as self, direct reports or company. It binds tenant context inside a database transaction and uses parameterized raw SQL for values. PostgreSQL row-level security (RLS) limits visible rows on protected tables. Composite foreign keys prevent cross-tenant links. A company-wide permission still ends at the company boundary.
 
-For a fresh database, apply the bootstrap schema, then the migrations. Existing databases need only the migration command. Stop the application and back up existing databases first:
+**What runs later.** BullMQ handles work such as attendance rollups, audit tasks and communications dispatch. PostgreSQL holds business records. Redis coordinates jobs. Retries and completed-job retention have limits, but pending work can still accumulate if a worker falls behind.
+
+[Architecture](docs/architecture.md) · [Request walkthrough](docs/architecture-walkthrough.md) · [Composer](docs/workspace-composer.md) · [Attendance](docs/attendance-policy.md) · [Communications](docs/communications.md) · [Grievances](docs/grievance-case-management.md) · [Appearance](docs/appearance-polish.md) · [Threat model](security-audit/threat-model.md)
+
+## What happens when you type a command?
+
+```mermaid
+flowchart TD
+  Q["English or Arabic query"] --> Rules{"Known command or rule?"}
+  Rules -->|Yes| Check["Check operation, permissions and scope"]
+  Rules -->|Eligible unresolved text| V["Embed locally and compare approved examples"]
+  V --> Rank{"Clear winning intent?"}
+  Rank -->|Yes| Check
+  Rank -->|No| Stop["Offer choices or return no match"]
+  Check -->|Allowed| Go["Open a module or run a supported report"]
+  Check -->|Denied| Deny["Refuse the request"]
+```
+
+The semantic path embeds text into 384 dimensions. [pgvector retrieval](src/server/intelligent-router/store.ts) scores examples by cosine similarity (one minus cosine distance). The [default gates](src/server/intelligent-router/config.ts) require a score of 0.84 and a lead of 0.10 over the competing intent. These scores aren't probabilities. Unfamiliar phrasing, particularly in colloquial Arabic, can still yield no confident match.
+
+Report totals come from deterministic queries. Missing evidence, incomplete data and denied access are distinct from a measured zero. Opening Leave doesn't mean a status filter was applied. The demo runs without generative inference, remote MCP or Qwen.
+
+## Running on ARM64
+
+The public demo runs on one Ubuntu Oracle Ampere A1 host with 2 OCPUs and 12 GiB RAM. Nginx terminates HTTPS. PostgreSQL, Redis and the app port stay private. Web and worker containers run as non-root with read-only roots, temporary scratch space, dropped capabilities and no privilege escalation. SSH identity was independently verified through OCI and administrative access remains restricted.
+
+Secure HttpOnly cookies, origin checks and application rate limits remain in force. Nginx limits concurrent authentication, semantic and report work. Additional per-IP request rates are observation-only. Access logs are sanitized and rotated. Encrypted off-host backups complement storage monitoring. A shared network can still hit a login cooldown. Origin limits can't absorb a volumetric attack.
+
+The portfolio blocks self-registration, shared-account passkey enrollment, protected identity and semantic administration changes, multipart uploads and offer PDF generation. Upload storage is read-only and external delivery is restricted. This is a synthetic demonstration, with no certification for handling real employee records.
+
+### Measurements · December 11, 2026
+
+Immediately before activation, a client on the ARM64 host sent HTTPS bursts through Nginx to `GET /api/clock-status`. Each client sent one request, cycling through four authenticated demo sessions.
+
+| Concurrent clients | 1 | 5 | 10 | 25 |
+| --- | ---: | ---: | ---: | ---: |
+| Observed p95 (ms) | 106 | 121 | 154 | 331 |
+
+All 41 reads returned HTTP 200. The harness selected sorted index `floor(0.95 × (n − 1))`. These tiny samples exclude sign-in, internet transit and browser rendering. They don't establish sustained capacity.
+
+In a separate offline runtime check, loading the model took 1.68 s. One English embedding took 11.1 ms and one Arabic embedding took 7.7 ms. Neither timing includes vector lookup or report execution.
+
+## Local development
+
+For authorized local use, start with Node 22.12+, npm, PostgreSQL 15+ with PostGIS, pgvector, btree_gist and uuid-ossp available, and Redis. Use a dedicated development database. See [setup and test boundaries](docs/local-development.md) before provisioning fixtures.
+
+```powershell
+$env:ONNXRUNTIME_NODE_INSTALL_CUDA = 'skip'
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Configure the ignored environment and export the same local database URL for psql. On a **fresh database only**, run the first two lines below. Existing installations with the bootstrap schema start at migrations after backup.
 
 ```powershell
 psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f src/db/schema.sql
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap failed" }
 npm run db:migrate
+if ($LASTEXITCODE -ne 0) { throw "Migration failed" }
+npm run dev
 ```
 
-The runner sorts dated filenames and resolves the same-day shift-swap dependency explicitly; plain alphabetical order is insufficient. Migration history remains separate and additive. It stops on the first error and rolls back that file's transaction.
+Open [localhost:3000](http://localhost:3000). The [guarded demo seed](docs/demo-seed.md) is optional. For offline semantic navigation, provision the pinned model separately using the paths and checksums in the [Dockerfile](Dockerfile). npm installs the runtime libraries, not the model weights.
 
-Back up existing databases before deployment migrations. The application does not run migrations automatically. Restart server and worker together after schema changes. The bootstrap currently omits some domain tables, so fresh installs also require `npm run db:migrate`. Test migrations only on disposable databases; do not reset a development database merely to simulate installation.
+### Verification
 
-## Running the application
+```sh
+npm run lint
+npm run build
+node --import tsx scripts/demo-landing-test.ts
+```
 
-| Command | Behavior |
-| --- | --- |
-| npm run dev | Express APIs + Vite middleware/HMR and the BullMQ worker; default localhost:3000 |
-| npm run dev:server | Express/Vite only, using Node watch with the tsx loader; asynchronous processing needs a worker |
-| npm run dev:worker | Worker only, using the same watcher/loader; configured PostgreSQL and Redis required |
-| npm run build | Bundles browser assets and dist/server.cjs |
-| npm start | Runs the built full-stack server with production configuration |
-| npm run preview:full | Builds, then starts the full-stack production preview |
-| npm run preview:frontend | Vite static preview, default localhost:4173; no backend or worker |
-| npm run preview | Compatibility alias for preview:frontend |
-| npm run clean | Removes only generated dist and legacy server.js |
+[Hosted CI](.github/workflows/ci.yml) passed on [the deployed revision](https://github.com/ShadyAwad/Stanza-HR-v2/commit/f891758692bea047f021824770345dec867bd6c8). Ubuntu ran the locked install, type checks, production build and deterministic suites. Windows ran the argument-handling regressions. Separate browser checks exercised all four shortcuts, Arabic and English release history, logout and employee report denial. See [CI scope](docs/ci.md) and [security tests](docs/security-testing.md).
 
-Production preview serves frontend and APIs on one origin. Run the worker separately. For an alternate local port, set PORT, APP_BASE_URL and WEBAUTHN_ORIGIN to the same port; keep localhost as RP ID. Do not mix a frontend-only preview with API/session verification.
+## Open work
 
-## Tests
+- Improve English and Arabic paraphrase coverage and evaluate typo tolerance without lowering confidence gates.
+- Expand physical-device and accessibility checks. Address pending queue growth and upstream traffic protection before scaling beyond a single web replica.
+- Reassess the time-limited dependency exceptions by **January 1, 2027**. Restricted exposure is a mitigation, not a patch. See [operations and recovery](docs/operations.md).
 
-`npm run lint` checks TypeScript and `npm run build` verifies production bundles. CI runs infrastructure-free logic, source-contract and lifecycle tests; [CI documentation](docs/ci.md) explains the boundary. Domain scripts are listed in package.json. `npm run test:migrations` creates and removes a uniquely named temporary database and verifies bootstrap, replay and demo integrity; it requires CREATE DATABASE permission. `npm run test:integration` adds isolated database/Redis/HTTP suites and fresh production servers, requires a completed build, and uses no existing demo accounts. `npm run test:smoke:isolated` runs the same temporary-database setup with backend smoke and reliability checks only. Both require the test mutation guard and an explicit allowlist for the administrative connection.
+## Author and licensing
 
-Database/HTTP/Redis integration suites require disposable fixtures, a running configured server when specified, NODE_ENV=test, ALLOW_TEST_DATA_MUTATION=true and an explicit TEST_DATABASE_ALLOWLIST. HTTP targets must also pass the local/allowlist guard. Never use production credentials or run mutation suites on production. [Security testing](docs/security-testing.md) covers session and tenant checks.
-
-Attendance, Communications and grievance suites create disposable tenants and use real database/queue behavior with fake email providers. Fixture cleanup runs on failure. The demo integrity suite intentionally reconciles the known demo tenant and probes reset in a rolled-back transaction; use its separate demo guard configuration.
-
-## Demo company
-
-[Demo seed operations](docs/demo-seed.md) documents Northstar Systems, the three role accounts, safety flags, stable fixtures, relative dates and reset behavior. Run `npm run db:seed:demo` explicitly after migrations. `seed:demo:organisation` is a compatibility alias for the full guarded seed; it does not restrict fixture scope. Existing account passwords are preserved; new accounts use a privately configured DEMO_PASSWORD. Reset removes owned fixtures while retaining the tenant and primary login credentials. Demo data never grants runtime authority or queues external delivery.
-
-## Security and deployment
-
-Server-side sessions, permissions, scopes and tenant ownership determine access; browser roles/layouts are presentation only. Set the tenant context for RLS inside each transaction, and deploy with a restricted database runtime role. Confidential case notes, private drafts and uploaded files use authorized reads rather than public static paths.
-
-Deploy server, worker, PostgreSQL/PostGIS and Redis together. Use HTTPS and exact origin/passkey configuration; TRUST_PROXY_HOPS must match the trusted proxy topology. Development identity headers and temporary tunnel allowances are refused in production. Mount durable private upload storage and back it up alongside the database. The production health endpoint intentionally returns minimal status rather than internal queue details.
-
-See [Communications](docs/communications.md), [attendance policy](docs/attendance-policy.md), [grievance cases](docs/grievance-case-management.md), [appearance controls](docs/appearance-polish.md), [Workspace Composer](docs/workspace-composer.md), and the [threat model](security-audit/threat-model.md) for domain-specific constraints. Outstanding debt includes the large Dashboard controller and server bootstrap, filesystem/object-storage deployment choices, provider reconciliation, and broader browser/hardware coverage. Legacy auth/catalog foundation code still performs runtime DDL; deployment under a restricted runtime role needs separate privilege verification.
-
-Production topology, rollout, health, private storage and recovery are described in [Operations](docs/operations.md). Web and worker production builds use separate entrypoints; deployments remain explicitly limited to one web replica.
-
-## Deployment and release status
-
-The existing release runs privately on native Oracle Ampere ARM64 (2 OCPUs, 12 GiB allocated memory), Ubuntu, Docker web/worker containers, private PostgreSQL with PostGIS/pgvector and Redis/BullMQ. Nginx terminates trusted HTTPS. The intended demo origin is https://stanza-hr.duckdns.org; access remains restricted pending acceptance. Stanza 2.2.0 is a local candidate, not a deployed release. [CHANGELOG.md](CHANGELOG.md) records candidate changes; source-bundled release notes become visible only with the corresponding frontend deployment. `src/lib/releases.ts` owns the displayed release version. Permanent Update history lives in Help; release-specific navigation entries disappear after acknowledgement. Candidate metadata has no production release date until publication.
-
-Only synthetic demonstration data is permitted. Shared demo identities retain normal role/scope checks and protection against destructive identity management and passkey enrollment. Portfolio deployment denies self-registration and semantic administration mutations. Uploads, multipart requests, offer PDF generation and external communications are restricted at the deployed boundary; those reverse-proxy restrictions are deployment configuration, not a claim that every local development environment enforces them. Upload storage is read-only. Experimental MCP/Qwen tooling is not enabled in runtime startup; no generative model is part of the deployed semantic navigation architecture.
-
-### Measured native baseline and limitations
-
-On December 6, 2026, a bounded loopback test on the native ARM64 host reused one synthetic employee session and issued six `GET /api/auth/session` requests per simulated client, using 1, 5, 10 and 25 concurrent clients with pauses between steps. The recorded p50/p95 values were:
-
-| Concurrent clients | Requests | p50 | p95 | HTTP errors |
-| --- | --- | --- | --- | --- |
-| 1 | 6 | 29 ms | 47 ms | 0 |
-| 5 | 30 | 38 ms | 82 ms | 0 |
-| 10 | 60 | 84 ms | 112 ms | 0 |
-| 25 | 150 | 171 ms | 205 ms | 0 |
-
-This short session-status microbenchmark excludes browser rendering, internet latency, sustained mixed workloads and concurrent inference. It is not evidence of 25-user production capacity. One cold English semantic request took about 2.10 s, including about 2.00 s embedding time, and safely returned no match; an Arabic rule-resolved request took about 40 ms and does not measure warm vector inference. The sampled web/worker memory peaks were about 565/21 MiB. These are baseline measurements from the existing release, not benchmark results for the 2.2.0 candidate.
-
-### Roadmap (not implemented by this release)
-
-- Research typo-tolerant matching, including controlled comparison of edit-distance approaches; no Levenshtein matching is introduced in 2.2.0.
-- Expand independently evaluated English, Modern Standard Arabic and Egyptian Arabic recognition coverage without weakening scope, confidence or tenant boundaries.
-- Continue physical-device accessibility, keyboard, RTL and reduced-motion testing, reliability work and dependency/security maintenance.
-- Qualify public traffic controls in dry-run mode before enforcement. Origin-side limits do not provide complete volumetric DDoS protection.
-
-Security exceptions retain their January 1, 2027 review deadline; mitigated native-library and tar findings are not described as patched. Public activation also requires operational acceptance, the outstanding independent SSH host-key verification disposition and delayed Always Free billing review. No infrastructure secrets or administrative access details belong in this repository.
-
-Deferred infrastructure work includes custom domain registration, Cloudflare integration and upstream DDoS mitigation, automated monitoring/alerting, stronger pending-job/outbox bounds, and date-format/pagination consistency. Alongside the semantic and typo-tolerance research above, these are roadmap items, not current release blockers.
+© 2026 [Shady Awad](https://shadyawad.github.io/portfolio/). All rights reserved in the original work owned by the author. This repository is shared for public inspection. See [LICENSE](LICENSE) for reuse restrictions and [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed material.
